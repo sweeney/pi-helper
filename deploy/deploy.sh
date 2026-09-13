@@ -43,15 +43,15 @@ ssh "$REMOTE" "chmod 755 $DEPLOY_DIR/$REMOTE_BIN"
 echo "=== Activating $REMOTE_BIN ==="
 ssh "$REMOTE" "ln -sfn $DEPLOY_DIR/$REMOTE_BIN $DEPLOY_DIR/$BINARY"
 
-# Remove the env file before restarting. /run is tmpfs and survives a service
-# restart, so the previous process's file would otherwise linger and make the
-# freshness check below pass against stale content.
-ssh "$REMOTE" "sudo rm -f $ENV_FILE"
+# The unit's ExecStartPre removes the env file on every start. /run is tmpfs and
+# survives a service restart, so the previous process's file would otherwise
+# linger and make the freshness check below pass against stale content. Doing it
+# in the unit keeps it atomic with the restart and needs no extra sudo rights.
 ssh "$REMOTE" "sudo systemctl restart $SERVICE"
 
 echo "=== Verifying ==="
 sleep 2
-if ! ssh "$REMOTE" "sudo systemctl is-active --quiet $SERVICE"; then
+if ! ssh "$REMOTE" "sudo systemctl is-active $SERVICE >/dev/null"; then
   echo "  x $SERVICE failed to start"
   ssh "$REMOTE" "sudo journalctl -u $SERVICE -n 20 --no-pager"
   exit 1

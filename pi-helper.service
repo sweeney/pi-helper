@@ -4,6 +4,9 @@ After=network.target
 
 [Service]
 Type=simple
+# /run is tmpfs and outlives a restart, so clear the previous process's env
+# file here. Runs as root, which keeps it out of the deploy sudoers allowlist.
+ExecStartPre=-/bin/rm -f /run/pi-helper.env
 ExecStart=/opt/pi-helper/bin/pi-helper
 Restart=always
 RestartSec=5
