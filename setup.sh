@@ -7,7 +7,7 @@ if [ "$EUID" -ne 0 ]; then
   exit 1
 fi
 
-DEPLOY_USER="${SUDO_USER:-sweeney}"
+DEPLOY_USER="${SUDO_USER:-pi}"
 SERVICE="pi-helper"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 UNIT_FILE="$SCRIPT_DIR/$SERVICE.service"

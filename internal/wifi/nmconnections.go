@@ -82,7 +82,7 @@ func isExecNotFound(err error) bool {
 
 // NMConnectionSSID returns the SSID configured on a wifi connection. The
 // connection's NAME is not reliably the SSID — netplan, for instance, names
-// connections like "netplan-wlan0-swee.net" for SSID "swee.net" — so callers
+// connections like "netplan-wlan0-example.net" for SSID "example.net" — so callers
 // matching a live SSID to a saved connection must read this field.
 func NMConnectionSSID(connName string) (string, error) {
 	out, err := exec.Command("nmcli", "--terse", "--fields", "802-11-wireless.ssid",
@@ -94,7 +94,7 @@ func NMConnectionSSID(connName string) (string, error) {
 }
 
 // parseConnectionSSID extracts the SSID from nmcli --terse output. The line is
-// "802-11-wireless.ssid:swee.net". Returns "" if the field is absent or unset.
+// "802-11-wireless.ssid:example.net". Returns "" if the field is absent or unset.
 func parseConnectionSSID(output string) string {
 	const prefix = "802-11-wireless.ssid:"
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {

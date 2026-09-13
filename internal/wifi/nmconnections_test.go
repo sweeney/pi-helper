@@ -8,39 +8,39 @@ import (
 
 func TestParseNMConnections(t *testing.T) {
 	tests := []struct {
-		name   string
-		input  string
-		want   []string
+		name  string
+		input string
+		want  []string
 	}{
 		{
-			name:   "single wifi connection",
-			input:  "netplan-wlan0-swee.net:802-11-wireless\n",
-			want:   []string{"netplan-wlan0-swee.net"},
+			name:  "single wifi connection",
+			input: "netplan-wlan0-example.net:802-11-wireless\n",
+			want:  []string{"netplan-wlan0-example.net"},
 		},
 		{
-			name:   "mixed types",
-			input:  "netplan-wlan0-swee.net:802-11-wireless\nWired connection 1:802-3-ethernet\nlo:loopback\n",
-			want:   []string{"netplan-wlan0-swee.net"},
+			name:  "mixed types",
+			input: "netplan-wlan0-example.net:802-11-wireless\nWired connection 1:802-3-ethernet\nlo:loopback\n",
+			want:  []string{"netplan-wlan0-example.net"},
 		},
 		{
-			name:   "multiple wifi connections",
-			input:  "HomeNet:802-11-wireless\nWorkNet:802-11-wireless\neth0:802-3-ethernet\n",
-			want:   []string{"HomeNet", "WorkNet"},
+			name:  "multiple wifi connections",
+			input: "HomeNet:802-11-wireless\nWorkNet:802-11-wireless\neth0:802-3-ethernet\n",
+			want:  []string{"HomeNet", "WorkNet"},
 		},
 		{
-			name:   "no wifi connections",
-			input:  "Wired connection 1:802-3-ethernet\nlo:loopback\n",
-			want:   nil,
+			name:  "no wifi connections",
+			input: "Wired connection 1:802-3-ethernet\nlo:loopback\n",
+			want:  nil,
 		},
 		{
-			name:   "empty output",
-			input:  "",
-			want:   nil,
+			name:  "empty output",
+			input: "",
+			want:  nil,
 		},
 		{
-			name:   "malformed line",
-			input:  "no-colon\n",
-			want:   nil,
+			name:  "malformed line",
+			input: "no-colon\n",
+			want:  nil,
 		},
 	}
 
@@ -182,8 +182,8 @@ func TestParseConnectionSSID(t *testing.T) {
 	}{
 		{
 			name:  "plain ssid",
-			input: "802-11-wireless.ssid:swee.net\n",
-			want:  "swee.net",
+			input: "802-11-wireless.ssid:example.net\n",
+			want:  "example.net",
 		},
 		{
 			name:  "ssid with spaces",
@@ -222,13 +222,13 @@ func TestParseConnectionSSID(t *testing.T) {
 		},
 		{
 			name:  "picks the ssid line out of several fields",
-			input: "connection.id:netplan-wlan0-swee.net\n802-11-wireless.ssid:swee.net\n802-11-wireless.mode:infrastructure\n",
-			want:  "swee.net",
+			input: "connection.id:netplan-wlan0-example.net\n802-11-wireless.ssid:example.net\n802-11-wireless.mode:infrastructure\n",
+			want:  "example.net",
 		},
 		{
 			name:  "trailing whitespace trimmed by caller",
-			input: "802-11-wireless.ssid:swee.net\n\n",
-			want:  "swee.net",
+			input: "802-11-wireless.ssid:example.net\n\n",
+			want:  "example.net",
 		},
 		{
 			name:  "ssid that looks like a field name",
@@ -257,7 +257,7 @@ func TestUnescapeNMTerse(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"no escapes", "swee.net", "swee.net"},
+		{"no escapes", "example.net", "example.net"},
 		{"escaped colon", "a\\:b", "a:b"},
 		{"escaped backslash", "a\\\\b", "a\\b"},
 		{"multiple escapes", "a\\:b\\:c", "a:b:c"},

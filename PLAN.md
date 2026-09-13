@@ -98,7 +98,7 @@ NETWORK_IP=192.168.x.x
 NETWORK_GATEWAY=192.168.x.1
 NETWORK_WIFI_STATUS=connected|disconnected|no-hardware
 NETWORK_WIFI_SSID=MyNetwork
-NETWORK_HOST=piz2c
+NETWORK_HOST=raspberrypi
 ```
 
 All keys are always written; an unknown value is an empty string, never an

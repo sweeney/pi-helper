@@ -582,7 +582,7 @@ func TestMonitor_State_Host(t *testing.T) {
 	}{
 		{"plain", "foobar", nil, "foobar"},
 		{"trims whitespace", "foobar\n", nil, "foobar"},
-		{"fqdn kept", "piz2c.local", nil, "piz2c.local"},
+		{"fqdn kept", "raspberrypi.local", nil, "raspberrypi.local"},
 		{"kernel placeholder", "(none)", nil, ""},
 		{"empty", "", nil, ""},
 		{"whitespace only", "   ", nil, ""},
@@ -727,11 +727,11 @@ func TestMonitor_Host_WarnsAgainAfterRecovery(t *testing.T) {
 
 // --- Tunnel interfaces must not stand in for the real link ---
 //
-// Modelled on pi3b-schoolhouse, which runs Tailscale. tailscale0 stays UP with
-// a CGNAT address when wifi drops, and the default route disappears with the
+// Modelled on a wifi-only Pi running Tailscale. tailscale0 stays UP with a
+// CGNAT address when wifi drops, and the default route disappears with the
 // link. Before tunnels were skipped, the fallback search picked tailscale0 and
-// the daemon reported itself connected on 100.67.102.85 with no gateway, while
-// the LAN was unreachable.
+// the daemon reported itself connected on the tunnel address with no gateway,
+// while the LAN was unreachable.
 
 // tailscaleHostLinks is the interface set of a wifi-only Pi running Tailscale.
 // wifiUp controls whether wlan0 is carrying.
@@ -750,7 +750,7 @@ func TestQueryState_TunnelNotUsedWhenWifiDrops(t *testing.T) {
 		tailscaleHostLinks(false),
 		map[int][]AddrInfo{
 			1: {{LinkIndex: 1, IP: net.ParseIP("127.0.0.1")}},
-			4: {{LinkIndex: 4, IP: net.ParseIP("100.67.102.85")}},
+			4: {{LinkIndex: 4, IP: net.ParseIP("100.64.0.1")}},
 		},
 		nil, // wlan0's default route went away with the link
 	)
@@ -762,7 +762,7 @@ func TestQueryState_TunnelNotUsedWhenWifiDrops(t *testing.T) {
 		t.Errorf("Status = %q, want %q — a tunnel must not count as connectivity",
 			state.Status, StatusDisconnected)
 	}
-	if state.IP == "100.67.102.85" {
+	if state.IP == "100.64.0.1" {
 		t.Errorf("IP = %q, want the tunnel address not to be reported as the host IP", state.IP)
 	}
 	if state.IP != "" {
@@ -781,8 +781,8 @@ func TestQueryState_TunnelIgnoredWhileWifiHealthy(t *testing.T) {
 		tailscaleHostLinks(true),
 		map[int][]AddrInfo{
 			1: {{LinkIndex: 1, IP: net.ParseIP("127.0.0.1")}},
-			3: {{LinkIndex: 3, IP: net.ParseIP("192.168.1.31")}},
-			4: {{LinkIndex: 4, IP: net.ParseIP("100.67.102.85")}},
+			3: {{LinkIndex: 3, IP: net.ParseIP("192.168.1.100")}},
+			4: {{LinkIndex: 4, IP: net.ParseIP("100.64.0.1")}},
 		},
 		[]RouteInfo{{LinkIndex: 3, Dst: defaultDst, Gateway: net.ParseIP("192.168.1.1")}},
 	)
@@ -796,7 +796,7 @@ func TestQueryState_TunnelIgnoredWhileWifiHealthy(t *testing.T) {
 	if state.Type != TypeWifi {
 		t.Errorf("Type = %q, want %q", state.Type, TypeWifi)
 	}
-	if state.IP != "192.168.1.31" {
+	if state.IP != "192.168.1.100" {
 		t.Errorf("IP = %q, want the wifi address", state.IP)
 	}
 	if state.Gateway != "192.168.1.1" {
@@ -817,7 +817,7 @@ func TestQueryState_TunnelOnlyHostIsDisconnected(t *testing.T) {
 		},
 		map[int][]AddrInfo{
 			1: {{LinkIndex: 1, IP: net.ParseIP("127.0.0.1")}},
-			2: {{LinkIndex: 2, IP: net.ParseIP("100.67.102.85")}},
+			2: {{LinkIndex: 2, IP: net.ParseIP("100.64.0.1")}},
 			3: {{LinkIndex: 3, IP: net.ParseIP("10.9.0.2")}},
 			4: {{LinkIndex: 4, IP: net.ParseIP("172.17.0.1")}},
 		},
@@ -848,7 +848,7 @@ func TestQueryState_RealInterfaceStillFoundWithoutDefaultRoute(t *testing.T) {
 		},
 		map[int][]AddrInfo{
 			1: {{LinkIndex: 1, IP: net.ParseIP("127.0.0.1")}},
-			2: {{LinkIndex: 2, IP: net.ParseIP("100.67.102.85")}},
+			2: {{LinkIndex: 2, IP: net.ParseIP("100.64.0.1")}},
 			3: {{LinkIndex: 3, IP: net.ParseIP("192.168.1.50")}},
 		},
 		nil,

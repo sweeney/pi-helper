@@ -32,7 +32,7 @@ pi-helper writes the following variables to `/run/pi-helper.env`:
 | `NETWORK_GATEWAY` | e.g., `192.168.1.1` | Default gateway |
 | `NETWORK_WIFI_STATUS` | `connected`, `disconnected`, `no-hardware` | Wifi-specific status |
 | `NETWORK_WIFI_SSID` | e.g., `MyNetwork` | Connected wifi network name |
-| `NETWORK_HOST` | e.g., `piz2c` | System hostname (empty if unset or unreadable) |
+| `NETWORK_HOST` | e.g., `raspberrypi` | System hostname (empty if unset or unreadable) |
 
 Every variable is always present; a value that cannot be determined is written
 as an empty string rather than omitted, so consumers can rely on the key
@@ -270,7 +270,7 @@ While running, pi-helper watches connectivity. When WiFi drops, it waits a grace
 
 **Which connection gets brought up** is derived from NetworkManager, never hardcoded. Recovery only runs while WiFi is down, so the *active* connection cannot be consulted at that moment — instead pi-helper lists NetworkManager's saved `802-11-wireless` connections, which are visible regardless of link state, and tries them in turn until one comes up.
 
-On a Pi with several saved networks, the connection carrying the SSID the daemon was last associated with is tried first, then the rest. The match is made on each connection's `802-11-wireless.ssid` field rather than its name, because the two often differ — netplan names a connection `netplan-wlan0-swee.net` for SSID `swee.net`. If no SSID matches (or the SSID cannot be read), the saved order is used as-is.
+On a Pi with several saved networks, the connection carrying the SSID the daemon was last associated with is tried first, then the rest. The match is made on each connection's `802-11-wireless.ssid` field rather than its name, because the two often differ — netplan names a connection `netplan-wlan0-example.net` for SSID `example.net`. If no SSID matches (or the SSID cannot be read), the saved order is used as-is.
 
 ### Verifying on the device
 

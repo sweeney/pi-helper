@@ -1038,16 +1038,16 @@ func newRecoveryDaemon(r *recoveryNM, lastSSID string) (*Daemon, *bytes.Buffer) 
 }
 
 func TestRecoverWifi_SingleConnectionBroughtUp(t *testing.T) {
-	r := &recoveryNM{conns: []string{"netplan-wlan0-swee.net"}}
-	d, logBuf := newRecoveryDaemon(r, "swee.net")
+	r := &recoveryNM{conns: []string{"netplan-wlan0-example.net"}}
+	d, logBuf := newRecoveryDaemon(r, "example.net")
 
 	if err := d.recoverWifi(context.Background()); err != nil {
 		t.Fatalf("recoverWifi() = %v, want nil", err)
 	}
-	if len(r.upCalls) != 1 || r.upCalls[0] != "netplan-wlan0-swee.net" {
-		t.Errorf("up calls = %v, want [netplan-wlan0-swee.net]", r.upCalls)
+	if len(r.upCalls) != 1 || r.upCalls[0] != "netplan-wlan0-example.net" {
+		t.Errorf("up calls = %v, want [netplan-wlan0-example.net]", r.upCalls)
 	}
-	if out := logBuf.String(); !strings.Contains(out, `brought up connection "netplan-wlan0-swee.net"`) {
+	if out := logBuf.String(); !strings.Contains(out, `brought up connection "netplan-wlan0-example.net"`) {
 		t.Errorf("expected the activated connection to be logged, got: %s", out)
 	}
 }
@@ -1055,8 +1055,8 @@ func TestRecoverWifi_SingleConnectionBroughtUp(t *testing.T) {
 func TestRecoverWifi_SingleConnectionSkipsSSIDLookup(t *testing.T) {
 	// With one candidate there is nothing to order, so no SSID lookup is worth
 	// the nmcli round trip.
-	r := &recoveryNM{conns: []string{"OnlyNet"}, ssids: map[string]string{"OnlyNet": "swee.net"}}
-	d, _ := newRecoveryDaemon(r, "swee.net")
+	r := &recoveryNM{conns: []string{"OnlyNet"}, ssids: map[string]string{"OnlyNet": "example.net"}}
+	d, _ := newRecoveryDaemon(r, "example.net")
 
 	if err := d.recoverWifi(context.Background()); err != nil {
 		t.Fatalf("recoverWifi() = %v, want nil", err)
@@ -1068,7 +1068,7 @@ func TestRecoverWifi_SingleConnectionSkipsSSIDLookup(t *testing.T) {
 
 func TestRecoverWifi_NoConnectionsConfigured(t *testing.T) {
 	r := &recoveryNM{conns: nil}
-	d, _ := newRecoveryDaemon(r, "swee.net")
+	d, _ := newRecoveryDaemon(r, "example.net")
 
 	err := d.recoverWifi(context.Background())
 	if err == nil {
@@ -1084,7 +1084,7 @@ func TestRecoverWifi_NoConnectionsConfigured(t *testing.T) {
 
 func TestRecoverWifi_ListErrorPropagates(t *testing.T) {
 	r := &recoveryNM{connsErr: errors.New("nmcli exploded")}
-	d, _ := newRecoveryDaemon(r, "swee.net")
+	d, _ := newRecoveryDaemon(r, "example.net")
 
 	err := d.recoverWifi(context.Background())
 	if err == nil {
@@ -1154,19 +1154,19 @@ func TestRecoverWifi_PrefersLastKnownSSID(t *testing.T) {
 	// The netplan case that motivated this: the connection NAME does not equal
 	// the SSID, so the match has to come from the connection's SSID field.
 	r := &recoveryNM{
-		conns: []string{"netplan-wlan0-guest", "netplan-wlan0-swee.net", "Hotspot"},
+		conns: []string{"netplan-wlan0-guest", "netplan-wlan0-example.net", "Hotspot"},
 		ssids: map[string]string{
-			"netplan-wlan0-guest":    "guest",
-			"netplan-wlan0-swee.net": "swee.net",
-			"Hotspot":                "iPhone",
+			"netplan-wlan0-guest":       "guest",
+			"netplan-wlan0-example.net": "example.net",
+			"Hotspot":                   "iPhone",
 		},
 	}
-	d, _ := newRecoveryDaemon(r, "swee.net")
+	d, _ := newRecoveryDaemon(r, "example.net")
 
 	if err := d.recoverWifi(context.Background()); err != nil {
 		t.Fatalf("recoverWifi() = %v, want nil", err)
 	}
-	if len(r.upCalls) == 0 || r.upCalls[0] != "netplan-wlan0-swee.net" {
+	if len(r.upCalls) == 0 || r.upCalls[0] != "netplan-wlan0-example.net" {
 		t.Errorf("up calls = %v, want the last-associated network tried first", r.upCalls)
 	}
 }
@@ -1230,10 +1230,10 @@ func TestRecoverWifi_NoLastSSIDSkipsSSIDLookup(t *testing.T) {
 func TestRecoverWifi_SSIDLookupErrorFallsBackToListedOrder(t *testing.T) {
 	r := &recoveryNM{
 		conns:   []string{"NetA", "NetB"},
-		ssids:   map[string]string{"NetB": "swee.net"},
+		ssids:   map[string]string{"NetB": "example.net"},
 		ssidErr: map[string]error{"NetA": errors.New("nmcli read failed")},
 	}
-	d, logBuf := newRecoveryDaemon(r, "swee.net")
+	d, logBuf := newRecoveryDaemon(r, "example.net")
 
 	if err := d.recoverWifi(context.Background()); err != nil {
 		t.Fatalf("recoverWifi() = %v, want nil", err)
@@ -1255,7 +1255,7 @@ func TestRecoverWifi_AllSSIDLookupsFailKeepsListedOrder(t *testing.T) {
 			"NetB": errors.New("boom"),
 		},
 	}
-	d, _ := newRecoveryDaemon(r, "swee.net")
+	d, _ := newRecoveryDaemon(r, "example.net")
 
 	if err := d.recoverWifi(context.Background()); err != nil {
 		t.Fatalf("recoverWifi() = %v, want nil", err)
@@ -1279,7 +1279,7 @@ func TestRecoverWifi_NilConnectionSSIDDoesNotPanic(t *testing.T) {
 			},
 		}},
 		logger:       log.New(&buf, "", 0),
-		lastWifiSSID: "swee.net",
+		lastWifiSSID: "example.net",
 	}
 
 	if err := d.recoverWifi(context.Background()); err != nil {
@@ -1309,13 +1309,13 @@ func TestRecoverWifi_PropagatesContext(t *testing.T) {
 func TestAttemptWifiRecovery_NilRecoveryFuncUsesDerivedConnection(t *testing.T) {
 	// The wiring test: with no RecoveryFunc injected, attemptWifiRecovery must
 	// reach the derived path rather than any hardcoded connection name.
-	r := &recoveryNM{conns: []string{"netplan-wlan0-swee.net"}}
-	d, logBuf := newRecoveryDaemon(r, "swee.net")
+	r := &recoveryNM{conns: []string{"netplan-wlan0-example.net"}}
+	d, logBuf := newRecoveryDaemon(r, "example.net")
 	d.config.WifiRecoveryDelay = time.Millisecond
 
 	d.attemptWifiRecovery(context.Background())
 
-	if !equalStrings(r.upCalls, []string{"netplan-wlan0-swee.net"}) {
+	if !equalStrings(r.upCalls, []string{"netplan-wlan0-example.net"}) {
 		t.Errorf("up calls = %v, want the derived connection", r.upCalls)
 	}
 	if out := logBuf.String(); !strings.Contains(out, "recovery succeeded") {
@@ -1347,12 +1347,12 @@ func TestRememberWifiSSID(t *testing.T) {
 		states  []string
 		want    string
 	}{
-		{"records first ssid", "", []string{"swee.net"}, "swee.net"},
-		{"empty ssid does not clear a known one", "swee.net", []string{""}, "swee.net"},
+		{"records first ssid", "", []string{"example.net"}, "example.net"},
+		{"empty ssid does not clear a known one", "example.net", []string{""}, "example.net"},
 		{"later ssid replaces earlier", "", []string{"old", "new"}, "new"},
-		{"disconnect between associations is ignored", "", []string{"swee.net", "", ""}, "swee.net"},
-		{"roaming to a new network updates", "swee.net", []string{"", "guest"}, "guest"},
-		{"no states leaves initial", "swee.net", nil, "swee.net"},
+		{"disconnect between associations is ignored", "", []string{"example.net", "", ""}, "example.net"},
+		{"roaming to a new network updates", "example.net", []string{"", "guest"}, "guest"},
+		{"no states leaves initial", "example.net", nil, "example.net"},
 	}
 
 	for _, tt := range tests {
