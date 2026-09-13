@@ -296,8 +296,8 @@ func (m *Monitor) queryState() State {
 			if !link.Up || !link.Running {
 				continue
 			}
-			// Skip loopback and virtual interfaces
-			if link.Name == "lo" || strings.HasPrefix(link.Name, "docker") || strings.HasPrefix(link.Name, "veth") || strings.HasPrefix(link.Name, "br-") {
+			// Skip loopback, virtual and tunnel interfaces
+			if isVirtualInterface(link.Name) {
 				continue
 			}
 

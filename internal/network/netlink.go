@@ -2,6 +2,7 @@ package network
 
 import (
 	"net"
+	"strings"
 )
 
 // LinkInfo represents information about a network link.
@@ -38,6 +39,37 @@ type NetlinkProvider interface {
 	// Subscribe starts listening for netlink events.
 	// Returns channels for link, addr, and route updates, plus a done channel to stop.
 	Subscribe() (linkUpdates <-chan LinkInfo, addrUpdates <-chan AddrInfo, routeUpdates <-chan RouteInfo, done chan struct{}, err error)
+}
+
+// virtualInterfacePrefixes name interfaces that are never the Pi's own link to
+// the network: container and bridge plumbing, and VPN/tunnel devices. The
+// tunnels are the important ones — tailscale0 and friends stay UP and keep an
+// address when wifi drops, so treating one as the primary interface would have
+// the daemon report itself connected while the LAN is unreachable.
+var virtualInterfacePrefixes = []string{
+	"docker",
+	"veth",
+	"br-",
+	"virbr",
+	"tun",
+	"tap",
+	"wg",
+	"tailscale",
+	"zt",
+}
+
+// isVirtualInterface returns true for loopback and for virtual or tunnel
+// interfaces, none of which may stand in as the primary network interface.
+func isVirtualInterface(name string) bool {
+	if name == "lo" {
+		return true
+	}
+	for _, prefix := range virtualInterfacePrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // isWifiInterface returns true if the interface name suggests it's a wifi interface.

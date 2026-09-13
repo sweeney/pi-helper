@@ -243,7 +243,9 @@ go test -race ./...     # With race detector
 
 4. **Hostname**: Each poll reads the system hostname (`os.Hostname`) into `NETWORK_HOST`. The value is validated against the RFC 1123 character set before being published, because consumers `source` the env file as shell; anything unexpected (including the kernel's `(none)` placeholder on an unconfigured host) is written as an empty value and logged once.
 
-5. **Interface Detection**: Determines interface type by name pattern (`wlan*` = wifi, `eth*`/`enp*` = ethernet) and finds the primary interface by checking which has the default route.
+5. **Interface Detection**: Determines interface type by name pattern (`wlan*` = wifi, `eth*`/`enp*` = ethernet) and finds the primary interface by checking which has the default route. If no interface has one, it falls back to the first running interface with an address — skipping loopback, container plumbing (`docker*`, `veth*`, `br-*`, `virbr*`) and VPN/tunnel devices (`tailscale*`, `wg*`, `tun*`, `tap*`, `zt*`).
+
+   Skipping tunnels matters on a host running Tailscale or WireGuard: `tailscale0` stays up and keeps its address when wifi drops, so without the skip it would be chosen as the primary interface and pi-helper would report `NETWORK_STATUS=connected` on a `100.x` address with no gateway, while the LAN was unreachable. Note that a tunnel's *routes* are already invisible here — Tailscale keeps them in routing table 52, and route enumeration only reads the main table — so it is only this fallback search that needed guarding.
 
 6. **WiFi Resilience**: At startup, pi-helper disables WiFi power save and sets NetworkManager's `autoconnect-retries` to infinite on all wireless connections. While running, it nudges a dropped WiFi connection back up via `nmcli` after a grace period (see below).
 

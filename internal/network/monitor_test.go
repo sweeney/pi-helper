@@ -724,3 +724,146 @@ func TestMonitor_Host_WarnsAgainAfterRecovery(t *testing.T) {
 		t.Errorf("logged hostname failure %d times, want 2", got)
 	}
 }
+
+// --- Tunnel interfaces must not stand in for the real link ---
+//
+// Modelled on pi3b-schoolhouse, which runs Tailscale. tailscale0 stays UP with
+// a CGNAT address when wifi drops, and the default route disappears with the
+// link. Before tunnels were skipped, the fallback search picked tailscale0 and
+// the daemon reported itself connected on 100.67.102.85 with no gateway, while
+// the LAN was unreachable.
+
+// tailscaleHostLinks is the interface set of a wifi-only Pi running Tailscale.
+// wifiUp controls whether wlan0 is carrying.
+func tailscaleHostLinks(wifiUp bool) []LinkInfo {
+	return []LinkInfo{
+		{Name: "lo", Index: 1, Up: true, Running: true},
+		{Name: "eth0", Index: 2, Up: false, Running: false},
+		{Name: "wlan0", Index: 3, Up: true, Running: wifiUp},
+		{Name: "tailscale0", Index: 4, Up: true, Running: true},
+	}
+}
+
+func TestQueryState_TunnelNotUsedWhenWifiDrops(t *testing.T) {
+	mock := NewMockNetlinkProvider()
+	mock.SetState(
+		tailscaleHostLinks(false),
+		map[int][]AddrInfo{
+			1: {{LinkIndex: 1, IP: net.ParseIP("127.0.0.1")}},
+			4: {{LinkIndex: 4, IP: net.ParseIP("100.67.102.85")}},
+		},
+		nil, // wlan0's default route went away with the link
+	)
+
+	m := NewMonitor(WithNetlinkProvider(mock), WithPollInterval(time.Hour))
+	state := m.queryState()
+
+	if state.Status != StatusDisconnected {
+		t.Errorf("Status = %q, want %q — a tunnel must not count as connectivity",
+			state.Status, StatusDisconnected)
+	}
+	if state.IP == "100.67.102.85" {
+		t.Errorf("IP = %q, want the tunnel address not to be reported as the host IP", state.IP)
+	}
+	if state.IP != "" {
+		t.Errorf("IP = %q, want empty when no real interface is up", state.IP)
+	}
+	if state.WifiStatus != WifiStatusDisconnected {
+		t.Errorf("WifiStatus = %q, want %q so recovery still arms",
+			state.WifiStatus, WifiStatusDisconnected)
+	}
+}
+
+func TestQueryState_TunnelIgnoredWhileWifiHealthy(t *testing.T) {
+	_, defaultDst, _ := net.ParseCIDR("0.0.0.0/0")
+	mock := NewMockNetlinkProvider()
+	mock.SetState(
+		tailscaleHostLinks(true),
+		map[int][]AddrInfo{
+			1: {{LinkIndex: 1, IP: net.ParseIP("127.0.0.1")}},
+			3: {{LinkIndex: 3, IP: net.ParseIP("192.168.1.31")}},
+			4: {{LinkIndex: 4, IP: net.ParseIP("100.67.102.85")}},
+		},
+		[]RouteInfo{{LinkIndex: 3, Dst: defaultDst, Gateway: net.ParseIP("192.168.1.1")}},
+	)
+
+	m := NewMonitor(WithNetlinkProvider(mock), WithPollInterval(time.Hour))
+	state := m.queryState()
+
+	if state.Status != StatusConnected {
+		t.Errorf("Status = %q, want %q", state.Status, StatusConnected)
+	}
+	if state.Type != TypeWifi {
+		t.Errorf("Type = %q, want %q", state.Type, TypeWifi)
+	}
+	if state.IP != "192.168.1.31" {
+		t.Errorf("IP = %q, want the wifi address", state.IP)
+	}
+	if state.Gateway != "192.168.1.1" {
+		t.Errorf("Gateway = %q, want the LAN gateway", state.Gateway)
+	}
+}
+
+// A tunnel must not rescue a host that has no real link, even when it is the
+// only interface with an address and the fallback search is the only path.
+func TestQueryState_TunnelOnlyHostIsDisconnected(t *testing.T) {
+	mock := NewMockNetlinkProvider()
+	mock.SetState(
+		[]LinkInfo{
+			{Name: "lo", Index: 1, Up: true, Running: true},
+			{Name: "tailscale0", Index: 2, Up: true, Running: true},
+			{Name: "wg0", Index: 3, Up: true, Running: true},
+			{Name: "docker0", Index: 4, Up: true, Running: true},
+		},
+		map[int][]AddrInfo{
+			1: {{LinkIndex: 1, IP: net.ParseIP("127.0.0.1")}},
+			2: {{LinkIndex: 2, IP: net.ParseIP("100.67.102.85")}},
+			3: {{LinkIndex: 3, IP: net.ParseIP("10.9.0.2")}},
+			4: {{LinkIndex: 4, IP: net.ParseIP("172.17.0.1")}},
+		},
+		nil,
+	)
+
+	m := NewMonitor(WithNetlinkProvider(mock), WithPollInterval(time.Hour))
+	state := m.queryState()
+
+	if state.Status != StatusDisconnected {
+		t.Errorf("Status = %q, want %q when only virtual interfaces have addresses",
+			state.Status, StatusDisconnected)
+	}
+	if state.IP != "" {
+		t.Errorf("IP = %q, want empty", state.IP)
+	}
+}
+
+// Ethernet still wins via the fallback search when there is no default route,
+// proving the skip list narrowed nothing it should not have.
+func TestQueryState_RealInterfaceStillFoundWithoutDefaultRoute(t *testing.T) {
+	mock := NewMockNetlinkProvider()
+	mock.SetState(
+		[]LinkInfo{
+			{Name: "lo", Index: 1, Up: true, Running: true},
+			{Name: "tailscale0", Index: 2, Up: true, Running: true},
+			{Name: "eth0", Index: 3, Up: true, Running: true},
+		},
+		map[int][]AddrInfo{
+			1: {{LinkIndex: 1, IP: net.ParseIP("127.0.0.1")}},
+			2: {{LinkIndex: 2, IP: net.ParseIP("100.67.102.85")}},
+			3: {{LinkIndex: 3, IP: net.ParseIP("192.168.1.50")}},
+		},
+		nil,
+	)
+
+	m := NewMonitor(WithNetlinkProvider(mock), WithPollInterval(time.Hour))
+	state := m.queryState()
+
+	if state.Status != StatusConnected {
+		t.Errorf("Status = %q, want %q", state.Status, StatusConnected)
+	}
+	if state.IP != "192.168.1.50" {
+		t.Errorf("IP = %q, want the ethernet address, not the tunnel", state.IP)
+	}
+	if state.Type != TypeEthernet {
+		t.Errorf("Type = %q, want %q", state.Type, TypeEthernet)
+	}
+}
