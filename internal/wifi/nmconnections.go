@@ -1,6 +1,7 @@
 package wifi
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -77,4 +78,59 @@ func NMSetAutoconnectRetries(connName string, retries int) error {
 
 func isExecNotFound(err error) bool {
 	return strings.Contains(err.Error(), exec.ErrNotFound.Error())
+}
+
+// NMConnectionSSID returns the SSID configured on a wifi connection. The
+// connection's NAME is not reliably the SSID — netplan, for instance, names
+// connections like "netplan-wlan0-swee.net" for SSID "swee.net" — so callers
+// matching a live SSID to a saved connection must read this field.
+func NMConnectionSSID(connName string) (string, error) {
+	out, err := exec.Command("nmcli", "--terse", "--fields", "802-11-wireless.ssid",
+		"connection", "show", connName).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("nmcli connection show %q: %w: %s", connName, err, out)
+	}
+	return parseConnectionSSID(string(out)), nil
+}
+
+// parseConnectionSSID extracts the SSID from nmcli --terse output. The line is
+// "802-11-wireless.ssid:swee.net". Returns "" if the field is absent or unset.
+func parseConnectionSSID(output string) string {
+	const prefix = "802-11-wireless.ssid:"
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		if strings.HasPrefix(line, prefix) {
+			ssid := unescapeNMTerse(strings.TrimPrefix(line, prefix))
+			// nmcli prints "--" for an unset field.
+			if ssid == "--" {
+				return ""
+			}
+			return ssid
+		}
+	}
+	return ""
+}
+
+// unescapeNMTerse undoes nmcli's --terse escaping, which backslash-escapes the
+// ":" field separator and literal backslashes within a value.
+func unescapeNMTerse(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+			b.WriteByte(s[i])
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+// NMConnectionUp activates a connection, the nudge that recovers a wifi link
+// NetworkManager has given up on.
+func NMConnectionUp(ctx context.Context, connName string) error {
+	out, err := exec.CommandContext(ctx, "nmcli", "connection", "up", connName).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("nmcli connection up %q: %w: %s", connName, err, out)
+	}
+	return nil
 }

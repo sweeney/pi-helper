@@ -267,6 +267,10 @@ By default NetworkManager gives up reconnecting a connection after a finite numb
 
 While running, pi-helper watches connectivity. When WiFi drops, it waits a grace period (`--wifi-recovery-delay`, default 60s; set to `0` to disable) and, if still down, runs `nmcli connection up` to nudge the connection back. If WiFi recovers on its own first, the pending recovery is cancelled.
 
+**Which connection gets brought up** is derived from NetworkManager, never hardcoded. Recovery only runs while WiFi is down, so the *active* connection cannot be consulted at that moment — instead pi-helper lists NetworkManager's saved `802-11-wireless` connections, which are visible regardless of link state, and tries them in turn until one comes up.
+
+On a Pi with several saved networks, the connection carrying the SSID the daemon was last associated with is tried first, then the rest. The match is made on each connection's `802-11-wireless.ssid` field rather than its name, because the two often differ — netplan names a connection `netplan-wlan0-swee.net` for SSID `swee.net`. If no SSID matches (or the SSID cannot be read), the saved order is used as-is.
+
 ### Verifying on the device
 
 ```bash

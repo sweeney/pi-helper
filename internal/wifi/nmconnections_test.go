@@ -171,3 +171,107 @@ func TestIsExecNotFound(t *testing.T) {
 		})
 	}
 }
+
+// --- Connection SSID parsing tests ---
+
+func TestParseConnectionSSID(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "plain ssid",
+			input: "802-11-wireless.ssid:swee.net\n",
+			want:  "swee.net",
+		},
+		{
+			name:  "ssid with spaces",
+			input: "802-11-wireless.ssid:My Home Network\n",
+			want:  "My Home Network",
+		},
+		{
+			name:  "escaped colon is unescaped",
+			input: "802-11-wireless.ssid:Guest\\:5G\n",
+			want:  "Guest:5G",
+		},
+		{
+			name:  "escaped backslash is unescaped",
+			input: "802-11-wireless.ssid:Back\\\\slash\n",
+			want:  "Back\\slash",
+		},
+		{
+			name:  "unset field reported as dashes",
+			input: "802-11-wireless.ssid:--\n",
+			want:  "",
+		},
+		{
+			name:  "field absent",
+			input: "connection.id:eth0\n",
+			want:  "",
+		},
+		{
+			name:  "empty output",
+			input: "",
+			want:  "",
+		},
+		{
+			name:  "whitespace only",
+			input: "\n\n",
+			want:  "",
+		},
+		{
+			name:  "picks the ssid line out of several fields",
+			input: "connection.id:netplan-wlan0-swee.net\n802-11-wireless.ssid:swee.net\n802-11-wireless.mode:infrastructure\n",
+			want:  "swee.net",
+		},
+		{
+			name:  "trailing whitespace trimmed by caller",
+			input: "802-11-wireless.ssid:swee.net\n\n",
+			want:  "swee.net",
+		},
+		{
+			name:  "ssid that looks like a field name",
+			input: "802-11-wireless.ssid:802-11-wireless.ssid\n",
+			want:  "802-11-wireless.ssid",
+		},
+		{
+			name:  "ssid containing a literal dash pair is not treated as unset",
+			input: "802-11-wireless.ssid:--net\n",
+			want:  "--net",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := parseConnectionSSID(tt.input); got != tt.want {
+				t.Errorf("parseConnectionSSID(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestUnescapeNMTerse(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"no escapes", "swee.net", "swee.net"},
+		{"escaped colon", "a\\:b", "a:b"},
+		{"escaped backslash", "a\\\\b", "a\\b"},
+		{"multiple escapes", "a\\:b\\:c", "a:b:c"},
+		{"leading escape", "\\:lead", ":lead"},
+		{"trailing lone backslash is kept", "trail\\", "trail\\"},
+		{"empty string", "", ""},
+		{"backslash before ordinary char drops the backslash", "a\\b", "ab"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := unescapeNMTerse(tt.input); got != tt.want {
+				t.Errorf("unescapeNMTerse(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}

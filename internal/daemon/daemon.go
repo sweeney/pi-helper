@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -21,8 +21,8 @@ type Config struct {
 	EnvFilePath       string
 	PollInterval      time.Duration
 	Verbose           bool
-	WifiRecoveryDelay time.Duration              // Grace period before wifi recovery nudge (0 disables)
-	RecoveryFunc      func(context.Context) error // Called to recover wifi; nil uses default nmcli
+	WifiRecoveryDelay time.Duration               // Grace period before wifi recovery nudge (0 disables)
+	RecoveryFunc      func(context.Context) error // Called to recover wifi; nil derives the connection from NetworkManager
 	NMFuncs           *NMFuncs                    // NM operations; nil uses real nmcli
 }
 
@@ -31,6 +31,8 @@ type NMFuncs struct {
 	WifiConnections    func() ([]string, error)
 	AutoconnectRetries func(connName string) (int, error)
 	SetRetries         func(connName string, retries int) error
+	ConnectionSSID     func(connName string) (string, error)
+	ConnectionUp       func(ctx context.Context, connName string) error
 }
 
 // DefaultConfig returns the default daemon configuration.
@@ -45,12 +47,13 @@ func DefaultConfig() Config {
 
 // Daemon coordinates the pi-helper components.
 type Daemon struct {
-	config           Config
-	logger           *log.Logger
-	monitor          *network.Monitor
-	writer           *envwriter.FileWriter
-	lastState        network.State
-	lastWifiStatus   string
+	config            Config
+	logger            *log.Logger
+	monitor           *network.Monitor
+	writer            *envwriter.FileWriter
+	lastState         network.State
+	lastWifiStatus    string
+	lastWifiSSID      string
 	wifiRecoveryTimer *time.Timer
 }
 
@@ -111,6 +114,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 			}
 			d.logStateTransition(state)
 			d.lastState = state
+			d.rememberWifiSSID(state)
 			d.writeState(state)
 			recoveryCh = d.handleWifiRecovery(ctx, state)
 
@@ -121,13 +125,66 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 }
 
-// defaultRecoveryFunc runs nmcli to nudge wifi reconnection.
-func defaultRecoveryFunc(ctx context.Context) error {
-	out, err := exec.CommandContext(ctx, "nmcli", "connection", "up", "netplan-wlan0-swee.net").CombinedOutput()
+// recoverWifi nudges NetworkManager into reconnecting. The connection to bring
+// up is derived from NM's own list of saved wifi connections rather than hard
+// coded: recovery only ever runs while wifi is down, so the *active* connection
+// cannot be consulted, but saved connections are listed regardless of link
+// state. Candidates are tried in turn so a Pi with several saved networks
+// recovers onto whichever one is actually in range.
+func (d *Daemon) recoverWifi(ctx context.Context) error {
+	nm := d.nmFuncs()
+
+	conns, err := nm.WifiConnections()
 	if err != nil {
-		return fmt.Errorf("%w: %s", err, string(out))
+		return fmt.Errorf("listing NM wifi connections: %w", err)
 	}
-	return nil
+	if len(conns) == 0 {
+		return fmt.Errorf("no NetworkManager wifi connections configured")
+	}
+
+	var errs []string
+	for _, conn := range d.orderRecoveryCandidates(conns) {
+		if err := nm.ConnectionUp(ctx, conn); err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", conn, err))
+			continue
+		}
+		d.logger.Printf("wifi: brought up connection %q", conn)
+		return nil
+	}
+	return fmt.Errorf("all wifi connections failed: %s", strings.Join(errs, "; "))
+}
+
+// orderRecoveryCandidates puts the connection carrying the last SSID we were
+// actually associated with first, so a multi-network Pi retries the network it
+// just lost before falling back to the others. NM connection names are not
+// reliably the SSID (netplan names them "netplan-wlan0-<ssid>"), so the match
+// is made on each connection's configured SSID field.
+func (d *Daemon) orderRecoveryCandidates(conns []string) []string {
+	if len(conns) < 2 || d.lastWifiSSID == "" {
+		return conns
+	}
+
+	nm := d.nmFuncs()
+	if nm.ConnectionSSID == nil {
+		return conns
+	}
+
+	for i, conn := range conns {
+		ssid, err := nm.ConnectionSSID(conn)
+		if err != nil {
+			d.logger.Printf("wifi: %s: could not read SSID: %v", conn, err)
+			continue
+		}
+		if ssid != d.lastWifiSSID {
+			continue
+		}
+		ordered := make([]string, 0, len(conns))
+		ordered = append(ordered, conn)
+		ordered = append(ordered, conns[:i]...)
+		ordered = append(ordered, conns[i+1:]...)
+		return ordered
+	}
+	return conns
 }
 
 // logStateTransition logs the state change with before/after details.
@@ -162,6 +219,15 @@ func joinParts(parts []string) string {
 		result += ", " + p
 	}
 	return result
+}
+
+// rememberWifiSSID records the SSID while we are associated. Once the link
+// drops the SSID is no longer reported, so this is the only chance to learn
+// which network recovery should prefer.
+func (d *Daemon) rememberWifiSSID(state network.State) {
+	if state.WifiSSID != "" {
+		d.lastWifiSSID = state.WifiSSID
+	}
 }
 
 // handleWifiRecovery manages the wifi recovery timer based on state transitions.
@@ -205,7 +271,7 @@ func (d *Daemon) attemptWifiRecovery(ctx context.Context) {
 
 	recoveryFn := d.config.RecoveryFunc
 	if recoveryFn == nil {
-		recoveryFn = defaultRecoveryFunc
+		recoveryFn = d.recoverWifi
 	}
 
 	d.logger.Printf("wifi: attempting recovery via nmcli connection up")
@@ -262,6 +328,8 @@ func (d *Daemon) nmFuncs() NMFuncs {
 		WifiConnections:    wifi.NMWifiConnections,
 		AutoconnectRetries: wifi.NMAutoconnectRetries,
 		SetRetries:         wifi.NMSetAutoconnectRetries,
+		ConnectionSSID:     wifi.NMConnectionSSID,
+		ConnectionUp:       wifi.NMConnectionUp,
 	}
 }
 
