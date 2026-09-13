@@ -50,7 +50,7 @@ type Daemon struct {
 	config            Config
 	logger            *log.Logger
 	monitor           *network.Monitor
-	writer            *envwriter.FileWriter
+	writer            envwriter.Writer
 	lastState         network.State
 	lastWifiStatus    string
 	lastWifiSSID      string

@@ -31,9 +31,6 @@ pi-helper/
 │       ├── netlink_linux.go     # Linux-specific netlink
 │       ├── netlink_stub.go      # Stub for non-Linux (build tag)
 │       └── netlink_test.go
-├── pkg/
-│   └── testutil/
-│       └── mocks.go             # Shared test mocks
 ├── dist/                        # Build output (gitignored)
 ├── go.mod
 ├── go.sum

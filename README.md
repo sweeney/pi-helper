@@ -218,7 +218,6 @@ pi-helper/
 │   ├── envwriter/           # Atomic file writing
 │   ├── network/             # Network monitoring (netlink + polling)
 │   └── wifi/                # WiFi power save + NetworkManager tuning
-├── pkg/testutil/            # Shared test mocks
 ├── Makefile
 ├── setup.sh                 # Pi setup script
 ├── pi-helper.service        # Systemd unit file
@@ -312,17 +311,25 @@ This project was written entirely by Claude (Opus 4.5) in a single session.
 
 | File | Lines | Purpose |
 |------|-------|---------|
-| `network/monitor_test.go` | 548 | Monitor tests |
-| `network/monitor.go` | 384 | Network state monitoring |
+| `daemon/daemon_test.go` | 1382 | Daemon + wifi recovery tests |
+| `network/monitor_test.go` | 869 | Monitor tests |
+| `network/monitor.go` | 474 | Network state monitoring |
+| `daemon/daemon.go` | 382 | Main daemon loop, wifi recovery |
+| `wifi/nmconnections_test.go` | 277 | NetworkManager wrapper tests |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
-| `network/state_test.go` | 173 | State type tests |
+| `network/state_test.go` | 175 | State type tests |
 | `network/netlink_linux.go` | 150 | Linux netlink implementation |
-| `testutil/mocks.go` | 123 | Shared test mocks |
-| `daemon/daemon_test.go` | 120 | Daemon tests |
-| `daemon/daemon.go` | 104 | Main daemon loop |
+| `wifi/nmconnections.go` | 136 | NetworkManager (nmcli) wrappers |
+| `network/netlink.go` | 111 | Netlink types + interface classification |
 | `envwriter/writer.go` | 94 | Atomic file writing |
-| `network/state.go` | 79 | Network state types |
-| `network/netlink.go` | 79 | Netlink interface definitions |
+| `network/netlink_test.go` | 92 | Netlink helper tests |
+| `network/state.go` | 82 | Network state types |
+| `wifi/powersave.go` | 54 | WiFi power save control (iw) |
+| `main.go` | 45 | CLI entry point |
+| `wifi/powersave_test.go` | 42 | Power save tests |
+| `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
+
+Totals: **1566 lines of source, 3039 of tests**.
 
 ## License
 
