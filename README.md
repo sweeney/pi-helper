@@ -149,6 +149,12 @@ Flags:
   --wifi-recovery-delay duration
                                Grace period before nudging a dropped WiFi
                                connection back up; 0 disables (default 60s)
+  --wifi-recovery-max-delay duration
+                               Longest wait between repeated recovery attempts
+                               while WiFi stays down (default 10m)
+  --wifi-recovery-timeout duration
+                               Deadline for a single recovery attempt
+                               (default 2m)
   --verbose                    Enable verbose logging
   --version                    Print version and exit
 ```
@@ -268,6 +274,19 @@ By default NetworkManager gives up reconnecting a connection after a finite numb
 
 While running, pi-helper watches connectivity. When WiFi drops, it waits a grace period (`--wifi-recovery-delay`, default 60s; set to `0` to disable) and, if still down, runs `nmcli connection up` to nudge the connection back. If WiFi recovers on its own first, the pending recovery is cancelled.
 
+**Recovery keeps trying until WiFi is back.** After each attempt, pi-helper schedules another one, doubling the wait each time (60s, 2m, 4m, 8m, then every `--wifi-recovery-max-delay`, default 10m), until the monitor reports WiFi connected. Each wait is counted from the end of the previous attempt, and an attempt can itself take up to `--wifi-recovery-timeout` (default 2m), so the real spacing is somewhat longer than that schedule. It re-arms even when `nmcli` reports success, because `connection up` returning 0 does not mean the link stayed up.
+
+Each attempt runs off the main loop, so state keeps being written while `nmcli` works. Within an attempt, each saved network gets an equal share of the remaining `--wifi-recovery-timeout`, and `nmcli --wait` is set from that share (at most 45s), so a slow first candidate cannot starve the rest. Before each attempt the daemon:
+
+- re-reads the monitor's live state, and skips the attempt if WiFi is already up: re-activating a working connection would drop it;
+- asks NetworkManager whether it is itself still activating WiFi (device states 40–90, e.g. on a slow boot or DHCP), and if so defers rather than restarting that activation. This is capped at two deferrals in a row. The `need-auth` state (60) is never deferred: on these Pis it is how a handshake timeout leads into the `no-secrets` failure that recovery exists to break.
+
+If NetworkManager has no saved WiFi connections at all, there is nothing to bring up: recovery logs it once and stops until WiFi state changes, rather than retrying for ever. Negative or zero durations for the recovery flags are rejected at startup.
+
+Recovery is also armed when the daemon starts, or WiFi hardware appears, while the host has no network at all, since no connected→disconnected transition will ever arrive in that case. That kind of recovery is called off as soon as any link (e.g. ethernet) comes up: a host on ethernet with idle WiFi is left alone. WiFi that was in use and dropped keeps being retried even if ethernet is up.
+
+This matters because NetworkManager can stop retrying on its own despite `autoconnect-retries 0`. On a marginal link, a 4-way-handshake timeout is reported by wpa_supplicant as `WRONG_KEY`. NM then fails the activation with `no-secrets`, which blocks autoconnect for that connection until it is activated explicitly. Earlier versions made a single attempt; if it failed, the Pi stayed offline until power-cycled (see issue #1).
+
 **Which connection gets brought up** is derived from NetworkManager, never hardcoded. Recovery only runs while WiFi is down, so the *active* connection cannot be consulted at that moment — instead pi-helper lists NetworkManager's saved `802-11-wireless` connections, which are visible regardless of link state, and tries them in turn until one comes up.
 
 On a Pi with several saved networks, the connection carrying the SSID the daemon was last associated with is tried first, then the rest. The match is made on each connection's `802-11-wireless.ssid` field rather than its name, because the two often differ — netplan names a connection `netplan-wlan0-example.net` for SSID `example.net`. If no SSID matches (or the SSID cannot be read), the saved order is used as-is.
@@ -311,25 +330,28 @@ This project was written entirely by Claude (Opus 4.5) in a single session.
 
 | File | Lines | Purpose |
 |------|-------|---------|
-| `daemon/daemon_test.go` | 1382 | Daemon + wifi recovery tests |
+| `daemon/daemon_test.go` | 1703 | Daemon + wifi recovery tests |
 | `network/monitor_test.go` | 869 | Monitor tests |
+| `daemon/daemon.go` | 681 | Main daemon loop, wifi recovery |
 | `network/monitor.go` | 474 | Network state monitoring |
-| `daemon/daemon.go` | 382 | Main daemon loop, wifi recovery |
 | `wifi/nmconnections_test.go` | 277 | NetworkManager wrapper tests |
+| `daemon/replay_test.go` | 222 | Replays a real outage; fixture leak guard |
+| `daemon/recovery_cycle_test.go` | 219 | Recovery cycle edge cases |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
+| `wifi/nmconnections.go` | 197 | NetworkManager (nmcli) wrappers |
 | `network/state_test.go` | 175 | State type tests |
 | `network/netlink_linux.go` | 150 | Linux netlink implementation |
-| `wifi/nmconnections.go` | 136 | NetworkManager (nmcli) wrappers |
 | `network/netlink.go` | 111 | Netlink types + interface classification |
 | `envwriter/writer.go` | 94 | Atomic file writing |
 | `network/netlink_test.go` | 92 | Netlink helper tests |
 | `network/state.go` | 82 | Network state types |
+| `wifi/connectionup_test.go` | 55 | nmcli wait and device-state tests |
 | `wifi/powersave.go` | 54 | WiFi power save control (iw) |
-| `main.go` | 45 | CLI entry point |
+| `main.go` | 53 | CLI entry point |
 | `wifi/powersave_test.go` | 42 | Power save tests |
 | `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
 
-Totals: **1566 lines of source, 3039 of tests**.
+Totals: **1934 lines of source, 3856 of tests** (Go only).
 
 ## License
 

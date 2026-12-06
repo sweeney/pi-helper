@@ -30,6 +30,12 @@ func TestDefaultConfig(t *testing.T) {
 	if config.WifiRecoveryDelay != 60*time.Second {
 		t.Errorf("DefaultConfig().WifiRecoveryDelay = %v, want 60s", config.WifiRecoveryDelay)
 	}
+	if config.WifiRecoveryMax != 10*time.Minute {
+		t.Errorf("DefaultConfig().WifiRecoveryMax = %v, want 10m", config.WifiRecoveryMax)
+	}
+	if config.RecoveryTimeout != 2*time.Minute {
+		t.Errorf("DefaultConfig().RecoveryTimeout = %v, want 2m", config.RecoveryTimeout)
+	}
 }
 
 func TestDaemon_Run_WritesInitialState(t *testing.T) {
@@ -137,8 +143,22 @@ func newTestDaemon(delay time.Duration, recoveryFunc func(context.Context) error
 		config: Config{
 			WifiRecoveryDelay: delay,
 			RecoveryFunc:      recoveryFunc,
+			NMFuncs:           noNMFuncs(),
 		},
 		logger: log.New(os.Stderr, "[test] ", log.LstdFlags),
+	}
+}
+
+// noNMFuncs fails every NetworkManager call, so a test that forgets to inject
+// one can never run the real nmcli on the machine running the tests.
+func noNMFuncs() *NMFuncs {
+	errNoNM := errors.New("test: real nmcli is not available in tests")
+	return &NMFuncs{
+		WifiConnections:    func() ([]string, error) { return nil, errNoNM },
+		AutoconnectRetries: func(string) (int, error) { return 0, errNoNM },
+		SetRetries:         func(string, int) error { return errNoNM },
+		ConnectionSSID:     func(string) (string, error) { return "", errNoNM },
+		ConnectionUp:       func(context.Context, string) error { return errNoNM },
 	}
 }
 
@@ -149,6 +169,7 @@ func newTestDaemonWithLog(delay time.Duration, recoveryFunc func(context.Context
 		config: Config{
 			WifiRecoveryDelay: delay,
 			RecoveryFunc:      recoveryFunc,
+			NMFuncs:           noNMFuncs(),
 		},
 		logger: log.New(&buf, "", 0),
 	}
@@ -613,38 +634,193 @@ func TestJoinParts_Multiple(t *testing.T) {
 
 // --- handleWifiRecovery edge cases ---
 
-func TestWifiRecovery_NoHardwareToDisconnected(t *testing.T) {
-	// Transition from no-hardware to disconnected should NOT trigger recovery
-	// (this isn't a connected→disconnected transition)
-	d := newTestDaemon(10*time.Millisecond, func(ctx context.Context) error {
-		t.Error("recovery should not be called")
-		return nil
-	})
+func TestWifiRecovery_NoHardwareToDisconnectedWhileOfflineArms(t *testing.T) {
+	// Wifi hardware appearing while the host has no network at all is the
+	// same situation as booting offline: recovery must be armed, because no
+	// connected→disconnected transition will ever arrive to arm it.
+	d := newTestDaemon(10*time.Millisecond, nil)
 	d.lastWifiStatus = network.WifiStatusNoHardware
 
 	ch := d.handleWifiRecovery(context.Background(), network.State{
+		Status:     network.StatusDisconnected,
 		WifiStatus: network.WifiStatusDisconnected,
 	})
-
-	if ch != nil {
-		t.Error("expected nil channel for no-hardware → disconnected")
+	if ch == nil {
+		t.Fatal("expected recovery to be armed when wifi is down and the host is offline")
 	}
 }
 
-func TestWifiRecovery_DisconnectedToDisconnectedNoTimer(t *testing.T) {
-	// When already disconnected and no timer is running, should return nil
-	d := newTestDaemon(50*time.Millisecond, func(ctx context.Context) error {
-		t.Error("recovery should not be called")
+func TestWifiRecovery_IdleWifiOnEthernetNotArmed(t *testing.T) {
+	// A host on ethernet whose wifi was never up should not be nudged.
+	for _, prev := range []string{"", network.WifiStatusNoHardware, network.WifiStatusDisconnected} {
+		d := newTestDaemon(10*time.Millisecond, func(ctx context.Context) error {
+			t.Error("recovery should not be called")
+			return nil
+		})
+		d.lastWifiStatus = prev
+		ch := d.handleWifiRecovery(context.Background(), network.State{
+			Status:     network.StatusConnected,
+			Type:       network.TypeEthernet,
+			WifiStatus: network.WifiStatusDisconnected,
+		})
+		if ch != nil {
+			t.Errorf("prev=%q: expected no recovery while connected over ethernet", prev)
+		}
+	}
+}
+
+func TestWifiRecovery_DownAtStartupArms(t *testing.T) {
+	// Run passes the initial state through handleWifiRecovery with no
+	// previous wifi status; a host that boots with no network must recover.
+	d := newTestDaemon(10*time.Millisecond, nil)
+	ch := d.handleWifiRecovery(context.Background(), network.NewState())
+	if ch == nil {
+		t.Fatal("expected recovery to be armed for a host that starts offline")
+	}
+}
+
+func TestWifiRecovery_DisconnectedToDisconnectedKeepsTimer(t *testing.T) {
+	// Further offline updates neither cancel nor restart an armed timer.
+	d := newTestDaemon(time.Hour, nil)
+	d.lastWifiStatus = network.WifiStatusConnected
+	off := network.State{Status: network.StatusDisconnected, WifiStatus: network.WifiStatusDisconnected}
+	ch1 := d.handleWifiRecovery(context.Background(), off)
+	ch2 := d.handleWifiRecovery(context.Background(), off)
+	if ch1 == nil || ch1 != ch2 {
+		t.Error("expected the same timer channel to be kept")
+	}
+}
+
+func TestWifiRecovery_RetriesUntilConnected(t *testing.T) {
+	// The field failure: the first nudge fails (NM reports no secrets after a
+	// handshake timeout), and the old code never tried again.
+	var calls atomic.Int32
+	d, logBuf := newTestDaemonWithLog(5*time.Millisecond, func(ctx context.Context) error {
+		if calls.Add(1) < 3 {
+			return errors.New("Secrets were required, but not provided")
+		}
+		return nil
+	})
+	d.config.WifiRecoveryMax = 20 * time.Millisecond
+	d.lastWifiStatus = network.WifiStatusConnected
+
+	ch := d.handleWifiRecovery(context.Background(), network.State{WifiStatus: network.WifiStatusDisconnected})
+	for i := 0; i < 3; i++ {
+		if ch == nil {
+			t.Fatalf("attempt %d: recovery was not re-armed", i+1)
+		}
+		<-ch
+		ch = d.attemptWifiRecovery(context.Background())
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("expected 3 attempts, got %d", calls.Load())
+	}
+	// nmcli succeeded on attempt 3, but until the monitor reports connected
+	// the next attempt stays armed.
+	if ch == nil {
+		t.Fatal("expected a further attempt to stay armed until wifi reports connected")
+	}
+
+	if got := d.handleWifiRecovery(context.Background(), network.State{
+		Status: network.StatusConnected, WifiStatus: network.WifiStatusConnected,
+	}); got != nil {
+		t.Error("expected no timer once connected")
+	}
+	if d.wifiRecoveryTimer != nil {
+		t.Error("expected timer cleared once connected")
+	}
+	if d.recoveryAttempts != 0 {
+		t.Errorf("expected attempts reset on reconnect, got %d", d.recoveryAttempts)
+	}
+	out := logBuf.String()
+	for _, want := range []string{"(attempt 1)", "(attempt 3)", "next recovery attempt in", "reconnected after 3 recovery attempt(s)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestWifiRecovery_BackoffDoublesAndCaps(t *testing.T) {
+	d := newTestDaemon(time.Minute, nil)
+	d.config.WifiRecoveryMax = 10 * time.Minute
+	want := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 10 * time.Minute, 10 * time.Minute}
+	for i, w := range want {
+		d.recoveryAttempts = i
+		if got := d.recoveryDelay(); got != w {
+			t.Errorf("after %d attempts: delay %v, want %v", i, got, w)
+		}
+	}
+}
+
+func TestWifiRecovery_NoBackoffWhenMaxUnset(t *testing.T) {
+	d := newTestDaemon(time.Minute, nil)
+	d.recoveryAttempts = 5
+	if got := d.recoveryDelay(); got != time.Minute {
+		t.Errorf("delay %v, want the base delay when WifiRecoveryMax is unset", got)
+	}
+}
+
+func TestWifiRecovery_NewDisconnectResetsBackoff(t *testing.T) {
+	d := newTestDaemon(time.Minute, nil)
+	d.config.WifiRecoveryMax = 10 * time.Minute
+	d.recoveryAttempts = 4
+	d.lastWifiStatus = network.WifiStatusConnected
+	d.handleWifiRecovery(context.Background(), network.State{WifiStatus: network.WifiStatusDisconnected})
+	defer d.stopRecoveryTimer()
+	if d.recoveryAttempts != 0 {
+		t.Errorf("expected a fresh drop to restart the backoff, attempts=%d", d.recoveryAttempts)
+	}
+}
+
+func TestWifiRecovery_NoRetryAfterShutdown(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	d := newTestDaemon(5*time.Millisecond, func(ctx context.Context) error { return ctx.Err() })
+	d.lastWifiStatus = network.WifiStatusDisconnected
+	if ch := d.attemptWifiRecovery(ctx); ch != nil {
+		t.Error("expected no further attempt once the daemon is stopping")
+	}
+}
+
+func TestWifiRecovery_SkipsWhenMonitorSaysConnected(t *testing.T) {
+	// The daemon missed the connected update (the monitor drops updates when
+	// a subscriber's buffer is full). The next attempt must notice and stand
+	// down.
+	d, logBuf := newTestDaemonWithLog(5*time.Millisecond, func(ctx context.Context) error {
+		t.Error("recovery must not run on a connected link")
 		return nil
 	})
 	d.lastWifiStatus = network.WifiStatusDisconnected
+	d.recoveryAttempts = 2
+	d.currentState = func() network.State {
+		return network.State{Status: network.StatusConnected, WifiStatus: network.WifiStatusConnected}
+	}
+	if ch := d.attemptWifiRecovery(context.Background()); ch != nil {
+		t.Error("expected no further attempts once the monitor reports connected")
+	}
+	if d.recoveryAttempts != 0 || d.lastWifiStatus != network.WifiStatusConnected {
+		t.Errorf("expected state reconciled, attempts=%d last=%q", d.recoveryAttempts, d.lastWifiStatus)
+	}
+	if !strings.Contains(logBuf.String(), "skipping recovery") {
+		t.Errorf("expected skip to be logged: %s", logBuf.String())
+	}
+}
 
-	ch := d.handleWifiRecovery(context.Background(), network.State{
-		WifiStatus: network.WifiStatusDisconnected,
+func TestWifiRecovery_AttemptHasDeadline(t *testing.T) {
+	var deadline time.Time
+	var ok bool
+	d := newTestDaemon(time.Hour, func(ctx context.Context) error {
+		deadline, ok = ctx.Deadline()
+		return nil
 	})
-
-	if ch != nil {
-		t.Error("expected nil channel for disconnected → disconnected with no timer")
+	d.config.RecoveryTimeout = 90 * time.Second
+	d.lastWifiStatus = network.WifiStatusConnected // no re-arm
+	d.attemptWifiRecovery(context.Background())
+	if !ok {
+		t.Fatal("expected the recovery attempt to run with a deadline")
+	}
+	if until := time.Until(deadline); until <= 0 || until > 90*time.Second {
+		t.Errorf("deadline %v away, want within 90s", until)
 	}
 }
 
@@ -1294,15 +1470,34 @@ func TestRecoverWifi_PropagatesContext(t *testing.T) {
 	r := &recoveryNM{conns: []string{"NetA"}}
 	d, _ := newRecoveryDaemon(r, "")
 
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_ = d.recoverWifi(ctx)
+	parent, cancelParent := context.WithTimeout(context.Background(), time.Minute)
+	defer cancelParent()
+	_ = d.recoverWifi(parent)
 	if r.gotCtx == nil {
 		t.Fatal("expected a context to reach ConnectionUp")
 	}
+	got, ok := r.gotCtx.Deadline()
+	want, _ := parent.Deadline()
+	if !ok || got.After(want) {
+		t.Errorf("ConnectionUp's context should carry the attempt's deadline (got %v, ok=%v)", got, ok)
+	}
+	cancelParent()
 	if r.gotCtx.Err() == nil {
-		t.Error("expected the cancelled context to be passed through to ConnectionUp")
+		t.Error("cancelling the attempt should cancel ConnectionUp's context")
+	}
+}
+
+func TestRecoverWifi_CancelledContextTriesNothing(t *testing.T) {
+	r := &recoveryNM{conns: []string{"NetA", "NetB"}}
+	d, _ := newRecoveryDaemon(r, "")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := d.recoverWifi(ctx); err == nil {
+		t.Fatal("expected an error when the attempt is already cancelled")
+	}
+	if len(r.upCalls) != 0 {
+		t.Errorf("no candidate should be tried after cancellation, got %v", r.upCalls)
 	}
 }
 
@@ -1379,4 +1574,130 @@ func equalStrings(got, want []string) bool {
 		}
 	}
 	return true
+}
+
+// --- Review follow-ups: offline arming, skip path, attempts in flight ---
+
+type recordingWriter struct{ writes []map[string]string }
+
+func (w *recordingWriter) Write(vars map[string]string) error {
+	w.writes = append(w.writes, vars)
+	return nil
+}
+
+func TestWifiRecovery_OfflineArmingCancelledWhenEthernetComesUp(t *testing.T) {
+	// Booted with no network: recovery arms. Ethernet then comes up with
+	// wifi still idle: the wifi nudge must be called off, not run forever.
+	d := newTestDaemon(time.Hour, func(ctx context.Context) error {
+		t.Error("recovery must not run once the host is online over ethernet")
+		return nil
+	})
+	if ch := d.handleWifiRecovery(context.Background(), network.NewState()); ch == nil {
+		t.Fatal("expected recovery armed while offline")
+	}
+	eth := network.State{Status: network.StatusConnected, Type: network.TypeEthernet, WifiStatus: network.WifiStatusDisconnected}
+	d.lastState = eth
+	if ch := d.handleWifiRecovery(context.Background(), eth); ch != nil {
+		t.Error("expected recovery cancelled once ethernet is up")
+	}
+	if d.wifiRecoveryTimer != nil {
+		t.Error("expected timer stopped")
+	}
+	if d.wantsRecovery() {
+		t.Error("wantsRecovery should be false on an ethernet host with idle wifi")
+	}
+}
+
+func TestWifiRecovery_DropOnDualHomedHostKeepsRetrying(t *testing.T) {
+	// Wifi that was in use and dropped is still recovered while ethernet is up.
+	d := newTestDaemon(time.Hour, nil)
+	d.lastWifiStatus = network.WifiStatusConnected
+	eth := network.State{Status: network.StatusConnected, Type: network.TypeEthernet, WifiStatus: network.WifiStatusDisconnected}
+	d.lastState = eth
+	ch := d.handleWifiRecovery(context.Background(), eth)
+	defer d.stopRecoveryTimer()
+	if ch == nil {
+		t.Fatal("expected a dropped wifi link to be recovered even with ethernet up")
+	}
+	if again := d.handleWifiRecovery(context.Background(), eth); again != ch {
+		t.Error("expected the armed timer to be kept")
+	}
+	if !d.wantsRecovery() {
+		t.Error("expected retries to continue after a drop")
+	}
+}
+
+func TestWifiRecovery_SkipPublishesLiveState(t *testing.T) {
+	// The monitor dropped the connected update; when the skip path learns the
+	// truth it must write it, or the env file says disconnected for hours.
+	w := &recordingWriter{}
+	d := newTestDaemon(time.Hour, func(ctx context.Context) error {
+		t.Error("recovery must not run")
+		return nil
+	})
+	d.writer = w
+	d.lastWifiStatus = network.WifiStatusDisconnected
+	d.lastState = network.State{Status: network.StatusDisconnected, WifiStatus: network.WifiStatusDisconnected}
+	live := network.State{Status: network.StatusConnected, Type: network.TypeWifi, IP: "192.0.2.10",
+		WifiStatus: network.WifiStatusConnected, WifiSSID: "example.net"}
+	d.currentState = func() network.State { return live }
+
+	d.attemptWifiRecovery(context.Background())
+
+	if len(w.writes) != 1 || w.writes[0]["NETWORK_STATUS"] != network.StatusConnected {
+		t.Fatalf("expected the live state written once, got %v", w.writes)
+	}
+	if !d.lastState.Equal(live) || d.lastWifiSSID != "example.net" {
+		t.Error("expected daemon state updated from the live state")
+	}
+}
+
+func TestWifiRecovery_ReconnectWhileAttemptInFlightStopsRetries(t *testing.T) {
+	// Run starts the attempt in a goroutine and keeps handling state. If
+	// wifi comes up meanwhile, finishing the attempt must not re-arm.
+	d := newTestDaemon(time.Hour, func(ctx context.Context) error { return nil })
+	d.lastWifiStatus = network.WifiStatusConnected
+	d.handleWifiRecovery(context.Background(), network.State{WifiStatus: network.WifiStatusDisconnected})
+
+	run, _ := d.beginRecovery(context.Background())
+	if run == nil {
+		t.Fatal("expected an attempt to start")
+	}
+	up := network.State{Status: network.StatusConnected, Type: network.TypeWifi, WifiStatus: network.WifiStatusConnected}
+	d.lastState = up
+	d.handleWifiRecovery(context.Background(), up)
+
+	if ch := d.finishRecovery(context.Background(), run()); ch != nil {
+		t.Error("expected no further attempts once wifi reconnected mid-attempt")
+	}
+}
+
+func TestWifiRecovery_DropWhileAttemptInFlightKeepsOneTimer(t *testing.T) {
+	// Wifi comes up and drops again while an attempt is running: the drop
+	// arms a fresh timer, and finishing the attempt keeps that one.
+	d := newTestDaemon(time.Hour, func(ctx context.Context) error { return errors.New("no secrets") })
+	d.lastWifiStatus = network.WifiStatusConnected
+	off := network.State{WifiStatus: network.WifiStatusDisconnected}
+	d.handleWifiRecovery(context.Background(), off)
+	run, _ := d.beginRecovery(context.Background())
+
+	d.handleWifiRecovery(context.Background(), network.State{Status: network.StatusConnected, WifiStatus: network.WifiStatusConnected})
+	armed := d.handleWifiRecovery(context.Background(), off)
+	defer d.stopRecoveryTimer()
+
+	if got := d.finishRecovery(context.Background(), run()); got != armed {
+		t.Error("expected finishRecovery to keep the timer armed by the new drop")
+	}
+}
+
+func TestWifiRecovery_ShutdownStopsTimer(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	d := newTestDaemon(time.Hour, func(ctx context.Context) error { return nil })
+	d.lastWifiStatus = network.WifiStatusConnected
+	d.handleWifiRecovery(ctx, network.State{WifiStatus: network.WifiStatusDisconnected})
+	run, _ := d.beginRecovery(ctx)
+	cancel()
+	if ch := d.finishRecovery(ctx, run()); ch != nil || d.wifiRecoveryTimer != nil {
+		t.Error("expected no timer after shutdown")
+	}
 }

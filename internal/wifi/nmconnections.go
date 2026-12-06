@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // NMWifiConnections returns the names of NetworkManager connections whose type
@@ -125,12 +127,71 @@ func unescapeNMTerse(s string) string {
 	return b.String()
 }
 
+// Bounds on how long nmcli waits for one activation. A Pi Zero W associates
+// and gets an address in about 10s on a good link.
+const (
+	maxConnectionUpWait = 45 * time.Second
+	minConnectionUpWait = 5 * time.Second
+	// deadlineMargin leaves time for nmcli to report before ctx kills it.
+	deadlineMargin = 2 * time.Second
+)
+
+// connectionUpWait is nmcli's --wait for an activation under ctx: at most
+// maxConnectionUpWait, and shorter when ctx's deadline is nearer, so nmcli
+// gives up and reports before the context kills it. The daemon gives each
+// candidate connection its own share of the attempt's deadline
+// (--wifi-recovery-timeout), so this is what keeps one slow candidate from
+// starving the rest.
+func connectionUpWait(ctx context.Context, now time.Time) time.Duration {
+	wait := maxConnectionUpWait
+	if dl, ok := ctx.Deadline(); ok {
+		if rem := dl.Sub(now) - deadlineMargin; rem < wait {
+			wait = rem
+		}
+	}
+	if wait < minConnectionUpWait {
+		wait = minConnectionUpWait
+	}
+	return wait.Truncate(time.Second)
+}
+
 // NMConnectionUp activates a connection, the nudge that recovers a wifi link
 // NetworkManager has given up on.
 func NMConnectionUp(ctx context.Context, connName string) error {
-	out, err := exec.CommandContext(ctx, "nmcli", "connection", "up", connName).CombinedOutput()
+	wait := strconv.Itoa(int(connectionUpWait(ctx, time.Now()).Seconds()))
+	out, err := exec.CommandContext(ctx, "nmcli", "--wait", wait, "connection", "up", connName).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("nmcli connection up %q: %w: %s", connName, err, out)
 	}
 	return nil
+}
+
+// NMWifiDeviceState returns NetworkManager's numeric state for the first
+// wireless interface (e.g. 30 disconnected, 50 configuring, 100 activated).
+func NMWifiDeviceState(ctx context.Context) (int, error) {
+	ifaces, err := WirelessInterfaces()
+	if err != nil {
+		return 0, err
+	}
+	if len(ifaces) == 0 {
+		return 0, fmt.Errorf("no wireless interface")
+	}
+	out, err := exec.CommandContext(ctx, "nmcli", "-g", "GENERAL.STATE", "device", "show", ifaces[0]).Output()
+	if err != nil {
+		return 0, fmt.Errorf("nmcli device show %s: %w", ifaces[0], err)
+	}
+	return parseDeviceState(string(out))
+}
+
+// parseDeviceState reads the number from nmcli's "50 (connecting (configuring))".
+func parseDeviceState(output string) (int, error) {
+	s := strings.TrimSpace(output)
+	if i := strings.IndexByte(s, ' '); i >= 0 {
+		s = s[:i]
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("unexpected device state %q", strings.TrimSpace(output))
+	}
+	return n, nil
 }

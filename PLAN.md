@@ -187,6 +187,8 @@ Flags:
   --env-file string            Path to env file (default "/run/pi-helper.env")
   --poll-interval duration     Polling interval (default 30s)
   --wifi-recovery-delay duration  Grace period before nudging dropped WiFi (default 60s, 0 disables)
+  --wifi-recovery-max-delay duration  Longest wait between repeated recovery attempts (default 10m)
+  --wifi-recovery-timeout duration    Deadline for a single recovery attempt (default 2m)
   --verbose                    Enable verbose logging
   --version                    Print version and exit
 ```

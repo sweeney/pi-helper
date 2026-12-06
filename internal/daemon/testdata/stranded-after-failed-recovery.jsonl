@@ -1,0 +1,691 @@
+{"t": 0.0, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=15"}
+{"t": 0.003, "src": "wpa_supplicant", "msg": "wlan0: WPA: 4-Way Handshake failed - pre-shared key may be incorrect"}
+{"t": 0.004, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid=\"example.net\" auth_failures=1 duration=10 reason=WRONG_KEY"}
+{"t": 0.005, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 0.04, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 0.049, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 0.054, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 0.074, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 0.076, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 0.077, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 0.079, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 0.082, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> disconnected"}
+{"t": 0.084, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) disconnected during association, asking for new key"}
+{"t": 0.095, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: activated -> need-auth (reason 'supplicant-disconnect', managed-type: 'full')"}
+{"t": 0.096, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 0.097, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 0.114, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 0.137, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> disconnected"}
+{"t": 0.165, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> inactive"}
+{"t": 0.167, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> inactive"}
+{"t": 0.319, "src": "NetworkManager", "msg": "<warn>  device (wlan0): no secrets: No agents were available for this request."}
+{"t": 0.321, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> failed (reason 'no-secrets', managed-type: 'full')"}
+{"t": 0.372, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 0.406, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Activation: failed for connection 'netplan-wlan0-example.net'"}
+{"t": 0.429, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: failed -> disconnected (reason 'none', managed-type: 'full')"}
+{"t": 6.04, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/wifi (wifi: connected → connected, ip: 192.0.2.1 → 192.0.2.1)"}
+{"t": 6.049, "src": "pi-helper", "msg": "[pi-helper] network: state changed: ssid: example.net →"}
+{"t": 6.068, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/ (wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1)"}
+{"t": 6.109, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1, type: wifi →"}
+{"t": 6.109, "src": "pi-helper", "msg": "[pi-helper] wifi: disconnected, will attempt recovery in 1m0s"}
+{"t": 66.106, "src": "pi-helper", "msg": "[pi-helper] wifi: attempting recovery via nmcli connection up"}
+{"t": 66.469, "src": "NetworkManager", "msg": "<info>  agent-manager: agent[a0d33bf3a841368f,:1.1140/nmcli-connect/0]: agent registered"}
+{"t": 66.49, "src": "NetworkManager", "msg": "<info>  policy: auto-activating connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 66.496, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: starting connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 66.519, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 66.52, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 66.546, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 66.569, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) access point 'netplan-wlan0-example.net' has security, but secrets are required."}
+{"t": 66.57, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'none', managed-type: 'full')"}
+{"t": 66.578, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> deactivating (reason 'new-activation', managed-type: 'full')"}
+{"t": 66.6, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 66.661, "src": "NetworkManager", "msg": "<info>  device (wlan0): disconnecting for new activation request."}
+{"t": 66.662, "src": "NetworkManager", "msg": "<info>  audit: op=\"connection-activate\" uuid=\"00000000-0000-0000-0000-000000000000\" name=\"netplan-wlan0-example.net\" pid=5652 uid=0 result=\"success\""}
+{"t": 67.01, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Deactivation failed: GDBus.Error:fi.w1.wpa_supplicant1.NotConnected: This interface is not connected"}
+{"t": 67.013, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: deactivating -> disconnected (reason 'new-activation', managed-type: 'full')"}
+{"t": 67.088, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: starting connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 67.103, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 67.137, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 67.157, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 67.183, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) access point 'netplan-wlan0-example.net' has security, but secrets are required."}
+{"t": 67.199, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'none', managed-type: 'full')"}
+{"t": 67.234, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 67.264, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 67.281, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) connection 'netplan-wlan0-example.net' has security, and secrets exist.  No new secrets needed."}
+{"t": 67.288, "src": "NetworkManager", "msg": "<info>  Config: added 'ssid' value 'example.net'"}
+{"t": 67.289, "src": "NetworkManager", "msg": "<info>  Config: added 'scan_ssid' value '1'"}
+{"t": 67.293, "src": "NetworkManager", "msg": "<info>  Config: added 'bgscan' value 'simple:30:-65:300'"}
+{"t": 67.294, "src": "NetworkManager", "msg": "<info>  Config: added 'key_mgmt' value 'WPA-PSK WPA-PSK-SHA256 FT-PSK'"}
+{"t": 67.295, "src": "NetworkManager", "msg": "<info>  Config: added 'psk' value '<hidden>'"}
+{"t": 67.399, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: inactive -> scanning"}
+{"t": 67.4, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: inactive -> scanning"}
+{"t": 68.092, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 68.284, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 68.292, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 68.545, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-ASSOC-REJECT bssid=00:00:00:00:00:00 status_code=16"}
+{"t": 68.546, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 68.565, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> disconnected"}
+{"t": 68.568, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> disconnected"}
+{"t": 69.057, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 69.06, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 69.289, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:02 (SSID='example.net' freq=2437 MHz)"}
+{"t": 69.44, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 69.446, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 69.736, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-ASSOC-REJECT bssid=00:00:00:00:00:00 status_code=16"}
+{"t": 69.737, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:02 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 69.751, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> disconnected"}
+{"t": 69.755, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> disconnected"}
+{"t": 70.777, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 70.782, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 70.982, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:03 (SSID='example.net' freq=2437 MHz)"}
+{"t": 71.135, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 71.14, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 71.28, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:03"}
+{"t": 71.283, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 71.293, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 71.303, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 71.314, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 71.322, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:03 [PTK=CCMP GTK=CCMP]"}
+{"t": 71.323, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:03 completed [id=0 id_str=]"}
+{"t": 71.324, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 71.411, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 71.42, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) Stage 2 of 5 (Device Configure) successful. Connected to wireless network \"example.net\""}
+{"t": 71.421, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 71.422, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> ip-config (reason 'none', managed-type: 'full')"}
+{"t": 71.469, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 71.638, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 71.765, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 71.808, "src": "NetworkManager", "msg": "<info>  policy: set 'netplan-wlan0-example.net' (wlan0) as default for IPv4 routing and DNS"}
+{"t": 71.941, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: ip-config -> ip-check (reason 'none', managed-type: 'full')"}
+{"t": 72.037, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: ip-check -> secondaries (reason 'none', managed-type: 'full')"}
+{"t": 72.057, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: secondaries -> activated (reason 'none', managed-type: 'full')"}
+{"t": 72.089, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_SITE"}
+{"t": 72.134, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: successful, device activated."}
+{"t": 72.186, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_GLOBAL"}
+{"t": 72.27, "src": "pi-helper", "msg": "[pi-helper] wifi: recovery succeeded"}
+{"t": 82.155, "src": "pi-helper", "msg": "[network] state changed: connected/ → connected/wifi (wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1)"}
+{"t": 82.169, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1, ssid:  → example.net, type:  → wifi"}
+{"t": 101.726, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:03 reason=6"}
+{"t": 101.752, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:03 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 101.763, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 101.774, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 101.779, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> disconnected"}
+{"t": 101.787, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> disconnected"}
+{"t": 101.803, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 101.805, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 101.806, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 101.808, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 101.815, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 101.825, "src": "wpa_supplicant", "msg": "wlan0: Reject scan trigger since one is already pending"}
+{"t": 101.826, "src": "wpa_supplicant", "msg": "wlan0: Failed to initiate AP scan"}
+{"t": 102.094, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:03 (SSID='example.net' freq=2437 MHz)"}
+{"t": 102.129, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> associating"}
+{"t": 102.132, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> associating"}
+{"t": 102.187, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:03"}
+{"t": 102.188, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 102.196, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 102.201, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> associated"}
+{"t": 102.205, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> associated"}
+{"t": 103.207, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associated -> 4way_handshake"}
+{"t": 103.212, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associated -> 4way_handshake"}
+{"t": 103.222, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:03 [PTK=CCMP GTK=CCMP]"}
+{"t": 103.225, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:03 completed [id=0 id_str=]"}
+{"t": 103.237, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 103.261, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 103.287, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 103.288, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 103.29, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 103.292, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 103.293, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 103.321, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 103.324, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 134.137, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 134.18, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> associating"}
+{"t": 134.189, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> associating"}
+{"t": 134.227, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 134.233, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 134.257, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 134.263, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 134.264, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 completed [id=0 id_str=]"}
+{"t": 134.265, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 134.273, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 134.289, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 134.309, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 134.311, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 134.315, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 134.316, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 134.317, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 134.318, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 135.265, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 136.277, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 137.288, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 138.288, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=15"}
+{"t": 138.289, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 138.319, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 138.329, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 138.338, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> disconnected"}
+{"t": 138.343, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> disconnected"}
+{"t": 138.356, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 138.357, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 138.359, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 138.364, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 138.4, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 138.404, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 138.56, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:02 (SSID='example.net' freq=2437 MHz)"}
+{"t": 138.618, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 138.623, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 139.029, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-ASSOC-REJECT bssid=00:00:00:00:00:00 status_code=16"}
+{"t": 139.03, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:02 ignore list count incremented to 3, ignoring for 60 seconds"}
+{"t": 139.048, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> disconnected"}
+{"t": 139.05, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> disconnected"}
+{"t": 139.572, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 139.577, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 140.239, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:03 (SSID='example.net' freq=2437 MHz)"}
+{"t": 140.34, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 140.342, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 140.454, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:03"}
+{"t": 140.461, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 140.474, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 140.478, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 140.479, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 141.497, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:03 [PTK=CCMP GTK=CCMP]"}
+{"t": 141.506, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:03 completed [id=0 id_str=]"}
+{"t": 141.507, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 141.57, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 141.594, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 141.609, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 141.611, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 141.612, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 141.613, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 141.682, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 141.686, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 203.3, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:02 (SSID='example.net' freq=2437 MHz)"}
+{"t": 203.343, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> associating"}
+{"t": 203.35, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> associating"}
+{"t": 203.459, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:02"}
+{"t": 203.464, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 203.471, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 203.475, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 203.487, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:02 [PTK=CCMP GTK=CCMP]"}
+{"t": 203.488, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:02 completed [id=0 id_str=]"}
+{"t": 203.493, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 203.514, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 203.529, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 203.539, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 203.541, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 203.542, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 203.543, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 203.544, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 203.562, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 203.566, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 265.279, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 265.328, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> associating"}
+{"t": 265.333, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> associating"}
+{"t": 265.413, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 265.418, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 265.438, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 265.443, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 269.415, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=15"}
+{"t": 269.433, "src": "wpa_supplicant", "msg": "wlan0: WPA: 4-Way Handshake failed - pre-shared key may be incorrect"}
+{"t": 269.434, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid=\"example.net\" auth_failures=1 duration=10 reason=WRONG_KEY"}
+{"t": 269.435, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 3, ignoring for 60 seconds"}
+{"t": 269.445, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 269.453, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 269.473, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 269.481, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 269.483, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 269.484, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 269.485, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 269.486, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> disconnected"}
+{"t": 269.488, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) disconnected during association, asking for new key"}
+{"t": 269.51, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: activated -> need-auth (reason 'supplicant-disconnect', managed-type: 'full')"}
+{"t": 269.513, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 269.514, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 269.516, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 269.57, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> disconnected"}
+{"t": 269.574, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> inactive"}
+{"t": 269.583, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> inactive"}
+{"t": 269.69, "src": "NetworkManager", "msg": "<warn>  device (wlan0): no secrets: No agents were available for this request."}
+{"t": 269.709, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> failed (reason 'no-secrets', managed-type: 'full')"}
+{"t": 269.751, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 269.752, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Activation: failed for connection 'netplan-wlan0-example.net'"}
+{"t": 269.8, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: failed -> disconnected (reason 'none', managed-type: 'full')"}
+{"t": 273.694, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/wifi (wifi: connected → connected, ip: 192.0.2.1 → 192.0.2.1)"}
+{"t": 273.727, "src": "pi-helper", "msg": "[pi-helper] network: state changed: ssid: example.net →"}
+{"t": 273.727, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/ (wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1)"}
+{"t": 273.74, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1, type: wifi →"}
+{"t": 273.743, "src": "pi-helper", "msg": "[pi-helper] wifi: disconnected, will attempt recovery in 1m0s"}
+{"t": 333.744, "src": "pi-helper", "msg": "[pi-helper] wifi: attempting recovery via nmcli connection up"}
+{"t": 334.099, "src": "NetworkManager", "msg": "<info>  agent-manager: agent[2171fa626591dd4e,:1.1146/nmcli-connect/0]: agent registered"}
+{"t": 334.105, "src": "NetworkManager", "msg": "<info>  policy: auto-activating connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 334.125, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: starting connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 334.144, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 334.169, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 334.194, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 334.209, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) access point 'netplan-wlan0-example.net' has security, but secrets are required."}
+{"t": 334.211, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'none', managed-type: 'full')"}
+{"t": 334.227, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> deactivating (reason 'new-activation', managed-type: 'full')"}
+{"t": 334.235, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 334.291, "src": "NetworkManager", "msg": "<info>  device (wlan0): disconnecting for new activation request."}
+{"t": 334.295, "src": "NetworkManager", "msg": "<info>  audit: op=\"connection-activate\" uuid=\"00000000-0000-0000-0000-000000000000\" name=\"netplan-wlan0-example.net\" pid=5745 uid=0 result=\"success\""}
+{"t": 334.654, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Deactivation failed: GDBus.Error:fi.w1.wpa_supplicant1.NotConnected: This interface is not connected"}
+{"t": 334.655, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: deactivating -> disconnected (reason 'new-activation', managed-type: 'full')"}
+{"t": 334.736, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: starting connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 334.784, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 334.802, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 334.828, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 334.839, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) access point 'netplan-wlan0-example.net' has security, but secrets are required."}
+{"t": 334.845, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'none', managed-type: 'full')"}
+{"t": 334.887, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 334.915, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 334.936, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) connection 'netplan-wlan0-example.net' has security, and secrets exist.  No new secrets needed."}
+{"t": 334.938, "src": "NetworkManager", "msg": "<info>  Config: added 'ssid' value 'example.net'"}
+{"t": 334.939, "src": "NetworkManager", "msg": "<info>  Config: added 'scan_ssid' value '1'"}
+{"t": 334.947, "src": "NetworkManager", "msg": "<info>  Config: added 'bgscan' value 'simple:30:-65:300'"}
+{"t": 334.948, "src": "NetworkManager", "msg": "<info>  Config: added 'key_mgmt' value 'WPA-PSK WPA-PSK-SHA256 FT-PSK'"}
+{"t": 334.954, "src": "NetworkManager", "msg": "<info>  Config: added 'psk' value '<hidden>'"}
+{"t": 335.005, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 335.061, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: inactive -> associating"}
+{"t": 335.063, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: inactive -> associating"}
+{"t": 335.221, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 335.227, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 335.235, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 335.246, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 335.261, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 335.263, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 335.264, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 completed [id=0 id_str=]"}
+{"t": 335.264, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 335.317, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 335.319, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) Stage 2 of 5 (Device Configure) successful. Connected to wireless network \"example.net\""}
+{"t": 335.33, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 335.349, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> ip-config (reason 'none', managed-type: 'full')"}
+{"t": 335.392, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 335.524, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 335.684, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 335.758, "src": "NetworkManager", "msg": "<info>  policy: set 'netplan-wlan0-example.net' (wlan0) as default for IPv4 routing and DNS"}
+{"t": 335.879, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: ip-config -> ip-check (reason 'none', managed-type: 'full')"}
+{"t": 335.996, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: ip-check -> secondaries (reason 'none', managed-type: 'full')"}
+{"t": 335.997, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: secondaries -> activated (reason 'none', managed-type: 'full')"}
+{"t": 336.029, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_SITE"}
+{"t": 336.09, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: successful, device activated."}
+{"t": 336.134, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_GLOBAL"}
+{"t": 336.143, "src": "pi-helper", "msg": "[pi-helper] wifi: recovery succeeded"}
+{"t": 346.045, "src": "pi-helper", "msg": "[network] state changed: connected/ → connected/wifi (wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1)"}
+{"t": 346.059, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1, ssid:  → example.net, type:  → wifi"}
+{"t": 365.671, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=6"}
+{"t": 365.701, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 365.702, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 365.711, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 365.722, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> disconnected"}
+{"t": 365.727, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> disconnected"}
+{"t": 365.737, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 365.747, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 365.748, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 365.75, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 365.751, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 365.765, "src": "wpa_supplicant", "msg": "wlan0: Reject scan trigger since one is already pending"}
+{"t": 365.766, "src": "wpa_supplicant", "msg": "wlan0: Failed to initiate AP scan"}
+{"t": 366.035, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 366.094, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> associating"}
+{"t": 366.098, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> associating"}
+{"t": 366.214, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 366.23, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 366.24, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 366.245, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 366.252, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 370.18, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=15"}
+{"t": 370.184, "src": "wpa_supplicant", "msg": "wlan0: WPA: 4-Way Handshake failed - pre-shared key may be incorrect"}
+{"t": 370.185, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid=\"example.net\" auth_failures=1 duration=10 reason=WRONG_KEY"}
+{"t": 370.186, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 3, ignoring for 60 seconds"}
+{"t": 370.211, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 370.225, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 370.232, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> disconnected"}
+{"t": 370.238, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) disconnected during association, asking for new key"}
+{"t": 370.249, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: activated -> need-auth (reason 'supplicant-disconnect', managed-type: 'full')"}
+{"t": 370.251, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 370.252, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 370.253, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 370.32, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> disconnected"}
+{"t": 370.334, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> inactive"}
+{"t": 370.336, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> inactive"}
+{"t": 370.451, "src": "NetworkManager", "msg": "<warn>  device (wlan0): no secrets: No agents were available for this request."}
+{"t": 370.463, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> failed (reason 'no-secrets', managed-type: 'full')"}
+{"t": 370.499, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 370.548, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Activation: failed for connection 'netplan-wlan0-example.net'"}
+{"t": 370.592, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: failed -> disconnected (reason 'none', managed-type: 'full')"}
+{"t": 376.287, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/ (wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1)"}
+{"t": 376.295, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1, ssid: example.net → , type: wifi →"}
+{"t": 376.299, "src": "pi-helper", "msg": "[pi-helper] wifi: disconnected, will attempt recovery in 1m0s"}
+{"t": 376.345, "src": "pi-helper", "msg": "[network] state changed: connected/ → connected/wifi (wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1)"}
+{"t": 376.348, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1, type:  → wifi"}
+{"t": 376.371, "src": "pi-helper", "msg": "[pi-helper] wifi: reconnected, cancelled recovery timer"}
+{"t": 376.377, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/ (wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1)"}
+{"t": 376.39, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1, type: wifi →"}
+{"t": 376.394, "src": "pi-helper", "msg": "[pi-helper] wifi: disconnected, will attempt recovery in 1m0s"}
+{"t": 436.396, "src": "pi-helper", "msg": "[pi-helper] wifi: attempting recovery via nmcli connection up"}
+{"t": 436.763, "src": "NetworkManager", "msg": "<info>  agent-manager: agent[0fc957ce61b68126,:1.1149/nmcli-connect/0]: agent registered"}
+{"t": 436.775, "src": "NetworkManager", "msg": "<info>  policy: auto-activating connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 436.788, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: starting connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 436.811, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 436.836, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 436.843, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 436.871, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) access point 'netplan-wlan0-example.net' has security, but secrets are required."}
+{"t": 436.878, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'none', managed-type: 'full')"}
+{"t": 436.892, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> deactivating (reason 'new-activation', managed-type: 'full')"}
+{"t": 436.893, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 436.959, "src": "NetworkManager", "msg": "<info>  device (wlan0): disconnecting for new activation request."}
+{"t": 436.961, "src": "NetworkManager", "msg": "<info>  audit: op=\"connection-activate\" uuid=\"00000000-0000-0000-0000-000000000000\" name=\"netplan-wlan0-example.net\" pid=5778 uid=0 result=\"success\""}
+{"t": 437.308, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Deactivation failed: GDBus.Error:fi.w1.wpa_supplicant1.NotConnected: This interface is not connected"}
+{"t": 437.312, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: deactivating -> disconnected (reason 'new-activation', managed-type: 'full')"}
+{"t": 437.369, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: starting connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 437.429, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 437.441, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 437.476, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 437.495, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) access point 'netplan-wlan0-example.net' has security, but secrets are required."}
+{"t": 437.499, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'none', managed-type: 'full')"}
+{"t": 437.539, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 437.56, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 437.586, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) connection 'netplan-wlan0-example.net' has security, and secrets exist.  No new secrets needed."}
+{"t": 437.587, "src": "NetworkManager", "msg": "<info>  Config: added 'ssid' value 'example.net'"}
+{"t": 437.588, "src": "NetworkManager", "msg": "<info>  Config: added 'scan_ssid' value '1'"}
+{"t": 437.596, "src": "NetworkManager", "msg": "<info>  Config: added 'bgscan' value 'simple:30:-65:300'"}
+{"t": 437.598, "src": "NetworkManager", "msg": "<info>  Config: added 'key_mgmt' value 'WPA-PSK WPA-PSK-SHA256 FT-PSK'"}
+{"t": 437.599, "src": "NetworkManager", "msg": "<info>  Config: added 'psk' value '<hidden>'"}
+{"t": 437.704, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: inactive -> scanning"}
+{"t": 437.706, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: inactive -> scanning"}
+{"t": 438.413, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 438.577, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 438.599, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 438.607, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 438.615, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 438.616, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 completed [id=0 id_str=]"}
+{"t": 438.617, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 438.665, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 438.668, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 438.669, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 438.7, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 438.714, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 438.739, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) Stage 2 of 5 (Device Configure) successful. Connected to wireless network \"example.net\""}
+{"t": 438.741, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 438.785, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> ip-config (reason 'none', managed-type: 'full')"}
+{"t": 438.786, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 441.102, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 441.258, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 441.318, "src": "NetworkManager", "msg": "<info>  policy: set 'netplan-wlan0-example.net' (wlan0) as default for IPv4 routing and DNS"}
+{"t": 441.5, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: ip-config -> ip-check (reason 'none', managed-type: 'full')"}
+{"t": 441.596, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: ip-check -> secondaries (reason 'none', managed-type: 'full')"}
+{"t": 441.602, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: secondaries -> activated (reason 'none', managed-type: 'full')"}
+{"t": 441.63, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_SITE"}
+{"t": 441.709, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: successful, device activated."}
+{"t": 441.749, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_GLOBAL"}
+{"t": 441.779, "src": "pi-helper", "msg": "[pi-helper] wifi: recovery succeeded"}
+{"t": 451.482, "src": "pi-helper", "msg": "[network] state changed: connected/ → connected/wifi (wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1)"}
+{"t": 451.497, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1, ssid:  → example.net, type:  → wifi"}
+{"t": 1127.541, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=0 locally_generated=1"}
+{"t": 1127.585, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 1127.593, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 1127.605, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 1127.633, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1127.636, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1127.637, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1127.638, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1127.654, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1127.655, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> disconnected"}
+{"t": 1127.656, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> disconnected"}
+{"t": 1127.669, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 1127.671, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/ (wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1)"}
+{"t": 1127.679, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 1127.682, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1, ssid: example.net → , type: wifi →"}
+{"t": 1127.684, "src": "pi-helper", "msg": "[pi-helper] wifi: disconnected, will attempt recovery in 1m0s"}
+{"t": 1127.781, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 1127.873, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 1127.875, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 1131.878, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-ASSOC-REJECT bssid=00:00:00:00:00:00 status_code=16"}
+{"t": 1131.884, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 1131.905, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> disconnected"}
+{"t": 1131.91, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> disconnected"}
+{"t": 1132.396, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 1132.4, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 1132.571, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:02 (SSID='example.net' freq=2437 MHz)"}
+{"t": 1132.65, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 1132.652, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 1132.771, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:02"}
+{"t": 1132.775, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 1132.789, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 1132.79, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 1132.792, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 1132.802, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:02 [PTK=CCMP GTK=CCMP]"}
+{"t": 1132.803, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:02 completed [id=0 id_str=]"}
+{"t": 1132.803, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 1132.902, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 1132.922, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1132.925, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1132.926, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1132.927, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1132.939, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 1132.977, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 1132.98, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 1136.346, "src": "pi-helper", "msg": "[network] state changed: connected/ → connected/wifi (wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1)"}
+{"t": 1136.353, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1, ssid:  → example.net, type:  → wifi"}
+{"t": 1136.353, "src": "pi-helper", "msg": "[pi-helper] wifi: reconnected, cancelled recovery timer"}
+{"t": 1163.1, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:02 reason=6"}
+{"t": 1163.12, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:02 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 1163.122, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 1163.148, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 1163.149, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1163.164, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1163.166, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1163.167, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1163.168, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1163.191, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> disconnected"}
+{"t": 1163.193, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> disconnected"}
+{"t": 1163.205, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/wifi (wifi: connected → connected, ip: 192.0.2.1 → 192.0.2.1)"}
+{"t": 1163.216, "src": "wpa_supplicant", "msg": "wlan0: Reject scan trigger since one is already pending"}
+{"t": 1163.217, "src": "wpa_supplicant", "msg": "wlan0: Failed to initiate AP scan"}
+{"t": 1163.222, "src": "pi-helper", "msg": "[pi-helper] network: state changed: ssid: example.net →"}
+{"t": 1163.242, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/ (wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1)"}
+{"t": 1163.245, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1, type: wifi →"}
+{"t": 1163.25, "src": "pi-helper", "msg": "[pi-helper] wifi: disconnected, will attempt recovery in 1m0s"}
+{"t": 1163.53, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:02 (SSID='example.net' freq=2437 MHz)"}
+{"t": 1163.573, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> associating"}
+{"t": 1163.576, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> associating"}
+{"t": 1163.664, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:02"}
+{"t": 1163.675, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 1163.686, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 1163.693, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 1163.697, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 1163.72, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:02 [PTK=CCMP GTK=CCMP]"}
+{"t": 1163.721, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:02 completed [id=0 id_str=]"}
+{"t": 1163.721, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 1163.749, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 1163.769, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1163.778, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1163.79, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1163.792, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1163.793, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 1163.812, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 1163.816, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 1166.344, "src": "pi-helper", "msg": "[network] state changed: connected/ → connected/wifi (wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1)"}
+{"t": 1166.359, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: disconnected → connected, ip: 100.64.0.1 → 192.0.2.1, ssid:  → example.net, type:  → wifi"}
+{"t": 1166.365, "src": "pi-helper", "msg": "[pi-helper] wifi: reconnected, cancelled recovery timer"}
+{"t": 1194.649, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 1194.693, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> associating"}
+{"t": 1194.703, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> associating"}
+{"t": 1196.349, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 1196.359, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 1196.394, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> associated"}
+{"t": 1196.4, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> associated"}
+{"t": 1196.767, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associated -> 4way_handshake"}
+{"t": 1196.769, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associated -> 4way_handshake"}
+{"t": 1197.79, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 1197.793, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 completed [id=0 id_str=]"}
+{"t": 1197.81, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 1197.831, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 1197.847, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1197.854, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1197.855, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1197.857, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1197.858, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1197.867, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 1198.8, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 1199.815, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 1200.82, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 1201.84, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=15"}
+{"t": 1201.843, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 1201.859, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 1201.861, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 1201.866, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1201.889, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1201.891, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1201.892, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1201.893, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> disconnected"}
+{"t": 1201.895, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> disconnected"}
+{"t": 1201.95, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 1201.951, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 1202.083, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:02 (SSID='example.net' freq=2437 MHz)"}
+{"t": 1202.142, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 1202.149, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 1202.345, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:02"}
+{"t": 1202.352, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 1202.361, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 1202.363, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 1202.368, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 1202.38, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:02 [PTK=CCMP GTK=CCMP]"}
+{"t": 1202.381, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:02 completed [id=0 id_str=]"}
+{"t": 1202.385, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 1202.438, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 1202.45, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1202.459, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1202.46, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1202.461, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1202.463, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 1202.524, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 1202.525, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 1325.951, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 1326.0, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> associating"}
+{"t": 1326.009, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> associating"}
+{"t": 1335.991, "src": "wpa_supplicant", "msg": "wlan0: Authentication with 02:00:00:00:00:01 timed out."}
+{"t": 1335.995, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 3, ignoring for 60 seconds"}
+{"t": 1336.008, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=3 locally_generated=1"}
+{"t": 1336.015, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 4, ignoring for 120 seconds"}
+{"t": 1336.022, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DSCP-POLICY clear_all"}
+{"t": 1336.039, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 1336.04, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 1336.043, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> disconnected"}
+{"t": 1336.046, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> disconnected"}
+{"t": 1336.111, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 1336.113, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 1336.805, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:02 (SSID='example.net' freq=2437 MHz)"}
+{"t": 1336.926, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 1336.939, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 1337.012, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:02"}
+{"t": 1337.021, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 1337.03, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 1337.038, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 1337.041, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 1337.05, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:02 [PTK=CCMP GTK=CCMP]"}
+{"t": 1337.051, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:02 completed [id=0 id_str=]"}
+{"t": 1337.059, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 1337.104, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 1337.138, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1337.153, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1337.155, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1337.158, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1337.16, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1337.161, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 1337.219, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 1337.22, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}
+{"t": 1460.614, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 1460.661, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> associating"}
+{"t": 1460.668, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> associating"}
+{"t": 1462.825, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 1462.836, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 1462.864, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 1462.87, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 1464.743, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=15"}
+{"t": 1464.76, "src": "wpa_supplicant", "msg": "wlan0: WPA: 4-Way Handshake failed - pre-shared key may be incorrect"}
+{"t": 1464.761, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid=\"example.net\" auth_failures=1 duration=10 reason=WRONG_KEY"}
+{"t": 1464.762, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 5, ignoring for 600 seconds"}
+{"t": 1464.781, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 1464.785, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 1464.795, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1464.81, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1464.811, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1464.813, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1464.814, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1464.816, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> disconnected"}
+{"t": 1464.817, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) disconnected during association, asking for new key"}
+{"t": 1464.831, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: activated -> need-auth (reason 'supplicant-disconnect', managed-type: 'full')"}
+{"t": 1464.837, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1464.839, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1464.845, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 1464.897, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> disconnected"}
+{"t": 1464.902, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> inactive"}
+{"t": 1464.905, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> inactive"}
+{"t": 1465.027, "src": "NetworkManager", "msg": "<warn>  device (wlan0): no secrets: No agents were available for this request."}
+{"t": 1465.034, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> failed (reason 'no-secrets', managed-type: 'full')"}
+{"t": 1465.086, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 1465.087, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Activation: failed for connection 'netplan-wlan0-example.net'"}
+{"t": 1465.088, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: failed -> disconnected (reason 'none', managed-type: 'full')"}
+{"t": 1466.362, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/wifi (wifi: connected → connected, ip: 192.0.2.1 → 192.0.2.1)"}
+{"t": 1466.371, "src": "pi-helper", "msg": "[pi-helper] network: state changed: ssid: example.net →"}
+{"t": 1466.41, "src": "pi-helper", "msg": "[network] state changed: connected/wifi → connected/ (wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1)"}
+{"t": 1466.413, "src": "pi-helper", "msg": "[pi-helper] network: state changed: wifi: connected → disconnected, ip: 192.0.2.1 → 100.64.0.1, type: wifi →"}
+{"t": 1466.416, "src": "pi-helper", "msg": "[pi-helper] wifi: disconnected, will attempt recovery in 1m0s"}
+{"t": 1526.417, "src": "pi-helper", "msg": "[pi-helper] wifi: attempting recovery via nmcli connection up"}
+{"t": 1527.001, "src": "NetworkManager", "msg": "<info>  agent-manager: agent[e6e790f591deb3d2,:1.1156/nmcli-connect/0]: agent registered"}
+{"t": 1527.004, "src": "NetworkManager", "msg": "<info>  policy: auto-activating connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 1527.029, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: starting connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 1527.039, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 1527.055, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 1527.083, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 1527.102, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) access point 'netplan-wlan0-example.net' has security, but secrets are required."}
+{"t": 1527.107, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'none', managed-type: 'full')"}
+{"t": 1527.12, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> deactivating (reason 'new-activation', managed-type: 'full')"}
+{"t": 1527.132, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 1527.193, "src": "NetworkManager", "msg": "<info>  device (wlan0): disconnecting for new activation request."}
+{"t": 1527.194, "src": "NetworkManager", "msg": "<info>  audit: op=\"connection-activate\" uuid=\"00000000-0000-0000-0000-000000000000\" name=\"netplan-wlan0-example.net\" pid=5998 uid=0 result=\"success\""}
+{"t": 1527.552, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Deactivation failed: GDBus.Error:fi.w1.wpa_supplicant1.NotConnected: This interface is not connected"}
+{"t": 1527.553, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: deactivating -> disconnected (reason 'new-activation', managed-type: 'full')"}
+{"t": 1527.635, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: starting connection 'netplan-wlan0-example.net' (00000000-0000-0000-0000-000000000000)"}
+{"t": 1527.685, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 1527.697, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTING"}
+{"t": 1527.724, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 1527.746, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) access point 'netplan-wlan0-example.net' has security, but secrets are required."}
+{"t": 1527.754, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'none', managed-type: 'full')"}
+{"t": 1527.799, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> prepare (reason 'none', managed-type: 'full')"}
+{"t": 1527.809, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: prepare -> config (reason 'none', managed-type: 'full')"}
+{"t": 1527.837, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) connection 'netplan-wlan0-example.net' has security, and secrets exist.  No new secrets needed."}
+{"t": 1527.843, "src": "NetworkManager", "msg": "<info>  Config: added 'ssid' value 'example.net'"}
+{"t": 1527.844, "src": "NetworkManager", "msg": "<info>  Config: added 'scan_ssid' value '1'"}
+{"t": 1527.845, "src": "NetworkManager", "msg": "<info>  Config: added 'bgscan' value 'simple:30:-65:300'"}
+{"t": 1527.846, "src": "NetworkManager", "msg": "<info>  Config: added 'key_mgmt' value 'WPA-PSK WPA-PSK-SHA256 FT-PSK'"}
+{"t": 1527.847, "src": "NetworkManager", "msg": "<info>  Config: added 'psk' value '<hidden>'"}
+{"t": 1528.261, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 1528.428, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: inactive -> associating"}
+{"t": 1528.436, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: inactive -> associating"}
+{"t": 1530.79, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 1530.808, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 1530.811, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> associated"}
+{"t": 1530.816, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 1530.817, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> associated"}
+{"t": 1531.422, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associated -> 4way_handshake"}
+{"t": 1531.427, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associated -> 4way_handshake"}
+{"t": 1532.442, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=15"}
+{"t": 1532.445, "src": "wpa_supplicant", "msg": "wlan0: WPA: 4-Way Handshake failed - pre-shared key may be incorrect"}
+{"t": 1532.446, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid=\"example.net\" auth_failures=1 duration=10 reason=WRONG_KEY"}
+{"t": 1532.447, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 1532.472, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 1532.473, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 1532.489, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> disconnected"}
+{"t": 1532.499, "src": "NetworkManager", "msg": "<info>  device (wlan0): Activation: (wifi) disconnected during association, asking for new key"}
+{"t": 1532.501, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: config -> need-auth (reason 'supplicant-disconnect', managed-type: 'full')"}
+{"t": 1532.515, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> disconnected"}
+{"t": 1532.568, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> inactive"}
+{"t": 1532.57, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> inactive"}
+{"t": 1532.618, "src": "NetworkManager", "msg": "<warn>  device (wlan0): no secrets: No agents were available for this request."}
+{"t": 1532.623, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: need-auth -> failed (reason 'no-secrets', managed-type: 'full')"}
+{"t": 1532.632, "src": "NetworkManager", "msg": "<info>  manager: NetworkManager state is now CONNECTED_LOCAL"}
+{"t": 1532.664, "src": "NetworkManager", "msg": "<warn>  device (wlan0): Activation: failed for connection 'netplan-wlan0-example.net'"}
+{"t": 1532.7, "src": "NetworkManager", "msg": "<info>  device (wlan0): state change: failed -> disconnected (reason 'none', managed-type: 'full')"}
+{"t": 1532.741, "src": "pi-helper", "msg": "[pi-helper] wifi: recovery failed: exit status 4: Passwords or encryption keys are required to access the wireless network 'example.net'."}
