@@ -28,3 +28,9 @@ go.work
 # OS
 .DS_Store
 Thumbs.db
+
+# Field logs from tools/fieldlog (raw, real identifiers)
+field-data/
+
+# Python bytecode
+__pycache__/
