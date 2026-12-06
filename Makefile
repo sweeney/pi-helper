@@ -1,4 +1,4 @@
-.PHONY: build build-pi-zero build-pi-zero2 build-arm64 build-all test lint clean deploy
+.PHONY: build build-pi-zero build-pi-zero2 build-arm64 build-all test test-go test-scripts lint clean deploy
 
 # Default build for current platform
 build:
@@ -19,9 +19,15 @@ build-arm64:
 # Build all Pi variants
 build-all: build-pi-zero build-pi-zero2 build-arm64
 
-# Run tests
-test:
+# Run tests: Go, plus the field tools (Python) and deploy scripts (bash)
+test: test-go test-scripts
+
+test-go:
 	go test -v ./...
+
+test-scripts:
+	python3 -m unittest discover -s tools/fieldlog
+	@set -e; for t in deploy/test-*.sh; do echo "== $$t"; bash "$$t"; done
 
 # Run linter
 lint:

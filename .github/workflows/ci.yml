@@ -112,6 +112,23 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
 
+  scripts:
+    # The field tools (Python) and deploy scripts (bash, run against stubs).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Field tools tests
+        run: python3 -m unittest discover -s tools/fieldlog -v
+
+      - name: Deploy script tests
+        run: |
+          set -e
+          for t in deploy/test-*.sh; do echo "== $t"; bash "$t"; done
+
+      - name: shellcheck
+        run: shellcheck -S warning deploy/*.sh
+
   build:
     runs-on: ubuntu-latest
     strategy:
