@@ -56,11 +56,17 @@ cmd="\${*: -1}"
 PATH="$F/bin:\$PATH" bash -c "\$cmd"
 EOF
 
-  # rsync SRC HOST:DEST, honouring --append-verify (resume from what's there).
+  # rsync SRC HOST:DEST, honouring --append (resume from what's there). Like
+# macOS's openrsync, it rejects options newer than rsync 2.6.9 offers.
   cat > "$F/bin/rsync" <<EOF
 #!/usr/bin/env bash
 src="\${@: -2:1}"; dest="\${@: -1}"; dest="\${dest#*:}"
-grep -q -- '--partial' <<<"\$*" && grep -q -- '--append-verify' <<<"\$*" || { echo "rsync: missing --partial/--append-verify" >&2; exit 1; }
+for a in "\$@"; do
+  case "\$a" in
+    --append-verify|--info=*|--mkpath) echo "rsync: unrecognized option \\\`\$a'" >&2; echo "usage: rsync [-0468...]" >&2; exit 1 ;;
+  esac
+done
+grep -q -- '--partial' <<<"\$*" && grep -qw -- '--append' <<<"\$*" || { echo "test: deploy.sh must use --partial --append" >&2; exit 99; }
 total=\$(wc -c < "\$src" | tr -d ' '); have=0
 [ -e "\$dest" ] && have=\$(wc -c < "\$dest" | tr -d ' ')
 echo "rsync have=\$have total=\$total" >> "$F/calls"
@@ -164,6 +170,13 @@ touch "$F/no-rsync"
 set +e; out=$(deploy 2>&1); rc=$?; set -e
 [ "$rc" = 1 ] && grep -q "rsync is not installed on pi-a" <<<"$out" && ok "clear error" || fail "exit $rc: $out"
 [ "$(basename "$(linked)")" = pi-helper-old ] && ! grep -q "^rsync " "$F/calls" && ok "nothing uploaded or changed" || fail "$(cat "$F/calls")"
+
+echo "deploy: an rsync option the local rsync rejects fails at once"
+new_pi badopt
+sed 's/--partial --append /--partial --append-verify /' "$HERE/deploy.sh" > "$F/deploy-badopt.sh"
+set +e; out=$(cd "$F/src" && PATH="$F/bin:$PATH" DEPLOY_DIR="$F/opt" ENV_FILE="$F/run/pi-helper.env" UPLOAD_TRIES=5 SSH_TRIES=3 bash "$F/deploy-badopt.sh" pi-a 2>&1); rc=$?; set -e
+[ "$rc" = 1 ] && grep -q "rejected its options; retrying won't help" <<<"$out" && ok "stops without retrying" || fail "exit $rc: $out"
+[ "$(grep -c '^rsync ' "$F/calls" || true)" = 0 ] && [ "$(basename "$(linked)")" = pi-helper-old ] && ok "nothing changed" || fail "$(cat "$F/calls")"
 
 echo "deploy: stale .part files are cleaned up"
 new_pi stale

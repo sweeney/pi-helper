@@ -75,14 +75,23 @@ env GOOS=$GOOS GOARCH=$GOARCH ${GOARM:+GOARM=$GOARM} CGO_ENABLED=0 go build \
   -o "$BUILD_DIR/$BINARY" "$MAIN"
 WANT_SUM=$(sha256 "$BUILD_DIR/$BINARY")
 
+RSYNC_ERR=$(mktemp)
+trap 'rm -f "$RSYNC_ERR"' EXIT
 echo "=== Uploading to $REMOTE ($(wc -c < "$BUILD_DIR/$BINARY" | tr -d ' ') bytes) ==="
 uploaded=""
 for i in $(seq "$UPLOAD_TRIES"); do
   rc=0
-  # --partial keeps what arrived when a try fails; --append-verify sends only
-  # the rest next time and checks the whole file at the end.
-  rsync --partial --append-verify --compress --timeout="$RSYNC_TIMEOUT" \
-    -e "ssh ${SSH_OPTS[*]}" "$BUILD_DIR/$BINARY" "$REMOTE:$DEPLOY_DIR/$PART" || rc=$?
+  # --partial keeps what arrived when a try fails; --append sends only the
+  # rest next time. (Options are limited to what macOS's openrsync, an
+  # rsync 2.6.9 work-alike, supports: no --append-verify. The SHA-256 check
+  # below covers integrity instead.)
+  rsync --partial --append --compress --timeout="$RSYNC_TIMEOUT" \
+    -e "ssh ${SSH_OPTS[*]}" "$BUILD_DIR/$BINARY" "$REMOTE:$DEPLOY_DIR/$PART" 2>"$RSYNC_ERR" || rc=$?
+  cat "$RSYNC_ERR" >&2
+  if grep -qiE 'unrecognized option|unknown option|usage: rsync' "$RSYNC_ERR"; then
+    echo "  x the local rsync rejected its options; retrying won't help. Nothing changed on $REMOTE" >&2
+    exit 1
+  fi
   if [ "$rc" = 0 ]; then
     got=$(remote "sha256sum $DEPLOY_DIR/$PART" | awk '{print $1}') || got=""
     if [ "$got" = "$WANT_SUM" ]; then
