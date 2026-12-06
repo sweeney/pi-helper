@@ -16,8 +16,10 @@ func TestConnectionUpWait(t *testing.T) {
 		{"no deadline uses the maximum", 0, 45 * time.Second},
 		{"far deadline is capped at the maximum", 2 * time.Minute, 45 * time.Second},
 		{"near deadline leaves a margin", 30 * time.Second, 28 * time.Second},
-		{"very near deadline gets the minimum", 3 * time.Second, 5 * time.Second},
-		{"past deadline gets the minimum", -time.Second, 5 * time.Second},
+		{"short deadline gets the minimum when it fits", 6 * time.Second, 5 * time.Second},
+		{"very near deadline never waits past it", 3 * time.Second, 3 * time.Second},
+		{"under a second gets the 1s floor", 500 * time.Millisecond, time.Second},
+		{"past deadline gets the 1s floor", -time.Second, time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

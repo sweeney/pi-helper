@@ -31,15 +31,23 @@ type Config struct {
 
 // NMFuncs allows injecting NetworkManager operations for testing.
 type NMFuncs struct {
-	WifiConnections    func() ([]string, error)
+	WifiConnections    func(ctx context.Context) ([]string, error)
 	AutoconnectRetries func(connName string) (int, error)
 	SetRetries         func(connName string, retries int) error
-	ConnectionSSID     func(connName string) (string, error)
+	ConnectionSSID     func(ctx context.Context, connName string) (string, error)
 	ConnectionUp       func(ctx context.Context, connName string) error
 	// WifiDeviceState returns NM's numeric state for the wifi device (e.g.
 	// 50 = configuring). Nil skips the "NM is mid-activation" check.
 	WifiDeviceState func(ctx context.Context) (int, error)
+
+	// Power save, applied at start-up. Nil WirelessInterfaces skips it.
+	WirelessInterfaces func() ([]string, error)
+	PowerSaveEnabled   func(iface string) (bool, error)
+	DisablePowerSave   func(iface string) error
 }
+
+// startupNMTimeout bounds the nmcli calls made at start-up.
+const startupNMTimeout = 30 * time.Second
 
 // ErrNoWifiConnections means NetworkManager has no saved wifi connection to
 // bring up, so retrying cannot help until the configuration changes.
@@ -112,6 +120,8 @@ type Daemon struct {
 	recoveryInFlight  bool // an attempt is running: between beginRecovery and finishRecovery
 	recoveryParked    bool // nothing to bring up (no saved wifi connections): wait for wifi to change
 	activatingDefers  int  // attempts in a row deferred because NM was mid-activation
+	recoveryGen       int  // numbers recovery cycles; resetRecoveryCycle starts a new one
+	inFlightGen       int  // the cycle the running attempt belongs to
 
 	// currentState reads the monitor's latest state directly. The monitor
 	// drops updates for a subscriber whose buffer is full, so a transition can
@@ -227,7 +237,7 @@ func (d *Daemon) recoverWifi(ctx context.Context) error {
 func (d *Daemon) recoverWifiPreferring(ctx context.Context, preferSSID string) error {
 	nm := d.nmFuncs()
 
-	conns, err := nm.WifiConnections()
+	conns, err := nm.WifiConnections(ctx)
 	if err != nil {
 		return fmt.Errorf("listing NM wifi connections: %w", err)
 	}
@@ -236,7 +246,7 @@ func (d *Daemon) recoverWifiPreferring(ctx context.Context, preferSSID string) e
 	}
 
 	var errs []string
-	candidates := d.orderCandidatesFor(conns, preferSSID)
+	candidates := d.orderCandidatesFor(ctx, conns, preferSSID)
 	for i, conn := range candidates {
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: not tried: %v", conn, err))
@@ -271,7 +281,7 @@ func connectionUpWithin(ctx context.Context, up func(context.Context, string) er
 // just lost before falling back to the others. NM connection names are not
 // reliably the SSID (netplan names them "netplan-wlan0-<ssid>"), so the match
 // is made on each connection's configured SSID field.
-func (d *Daemon) orderCandidatesFor(conns []string, preferSSID string) []string {
+func (d *Daemon) orderCandidatesFor(ctx context.Context, conns []string, preferSSID string) []string {
 	if len(conns) < 2 || preferSSID == "" {
 		return conns
 	}
@@ -282,7 +292,7 @@ func (d *Daemon) orderCandidatesFor(conns []string, preferSSID string) []string 
 	}
 
 	for i, conn := range conns {
-		ssid, err := nm.ConnectionSSID(conn)
+		ssid, err := nm.ConnectionSSID(ctx, conn)
 		if err != nil {
 			d.logger.Printf("wifi: %s: could not read SSID: %v", conn, err)
 			continue
@@ -374,15 +384,22 @@ func (d *Daemon) handleWifiRecovery(ctx context.Context, state network.State) <-
 		return nil
 
 	case state.WifiStatus != network.WifiStatusDisconnected:
-		// No wifi hardware: nothing to recover.
+		// No wifi hardware: nothing to recover until it comes back. A driver
+		// crash or reload (brcmfmac) makes wlan0 vanish and return, so
+		// remember whether wifi was in use: if it was, its return counts as
+		// a drop.
+		inUse := prevWifi == network.WifiStatusConnected || d.recoveryAfterDrop
 		d.stopRecoveryTimer()
 		d.resetRecoveryCycle()
+		d.recoveryAfterDrop = inUse
 		return nil
 
-	case prevWifi == network.WifiStatusConnected:
-		// Wifi just dropped: start a fresh recovery cycle. If an attempt is
-		// still running, the timer waits for it (Run disables the timer case
-		// meanwhile, and finishRecovery keeps this timer).
+	case prevWifi == network.WifiStatusConnected ||
+		(d.recoveryAfterDrop && prevWifi != network.WifiStatusDisconnected):
+		// Wifi just dropped (or came back from no-hardware after being in
+		// use): start a fresh recovery cycle. If an attempt is still running,
+		// the timer waits for it (Run disables the timer case meanwhile, and
+		// finishRecovery keeps this timer).
 		d.resetRecoveryCycle()
 		d.recoveryAfterDrop = true
 		return d.armRecovery("disconnected")
@@ -394,7 +411,7 @@ func (d *Daemon) handleWifiRecovery(ctx context.Context, state network.State) <-
 			d.logger.Printf("wifi: host online via %s, cancelled wifi recovery", describeType(state.Type))
 			d.stopRecoveryTimer()
 		}
-		d.recoveryAttempts = 0
+		d.resetRecoveryCycle()
 		return nil
 
 	case d.wifiRecoveryTimer == nil && !d.recoveryInFlight && !d.recoveryParked &&
@@ -413,7 +430,11 @@ func (d *Daemon) handleWifiRecovery(ctx context.Context, state network.State) <-
 
 // resetRecoveryCycle forgets the current recovery cycle; the next one starts
 // from the base delay.
+//
+// It also starts a new generation, so the result of an attempt from an
+// earlier cycle that is still in flight can't affect the new one.
 func (d *Daemon) resetRecoveryCycle() {
+	d.recoveryGen++
 	d.recoveryAttempts = 0
 	d.recoveryAfterDrop = false
 	d.recoveryParked = false
@@ -463,24 +484,39 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 	d.wifiRecoveryTimer = nil
 
 	// Never nudge a link that is already up: "connection up" on an active
-	// connection re-activates it, dropping it briefly. The monitor may have
-	// dropped the update that would have told us, so ask it directly, and
-	// publish what it says.
+	// connection re-activates it, dropping it briefly. Nor idle wifi once
+	// another link is up, in a cycle that began only because the host was
+	// offline. The monitor may have dropped the update that would have told
+	// us, so ask it directly, publish what it says, and run it through the
+	// same policy as any update.
 	if d.currentState != nil {
-		if now := d.currentState(); now.WifiStatus != network.WifiStatusDisconnected {
-			d.logger.Printf("wifi: now %s, skipping recovery", now.WifiStatus)
+		if now := d.currentState(); !now.Equal(d.lastState) || now.WifiStatus != network.WifiStatusDisconnected {
 			if !now.Equal(d.lastState) {
 				d.logStateTransition(now)
 				d.lastState = now
 				d.rememberWifiSSID(now)
 				d.writeState(now)
 			}
-			return nil, d.handleWifiRecovery(ctx, now)
+			next := d.handleWifiRecovery(ctx, now)
+			if !d.wantsRecovery() {
+				if now.WifiStatus != network.WifiStatusDisconnected {
+					d.logger.Printf("wifi: now %s, skipping recovery", now.WifiStatus)
+				} else {
+					d.logger.Printf("wifi: host online via %s, skipping recovery", describeType(now.Type))
+				}
+				return nil, next
+			}
+			if d.wifiRecoveryTimer != nil {
+				// The update started a new cycle (e.g. a drop we missed);
+				// let its timer run.
+				return nil, next
+			}
 		}
 	}
 
 	d.recoveryAttempts++
 	d.recoveryInFlight = true
+	d.inFlightGen = d.recoveryGen
 
 	recoveryFn := d.config.RecoveryFunc
 	if recoveryFn == nil {
@@ -496,7 +532,11 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 		deviceState = d.nmFuncs().WifiDeviceState
 	}
 
-	d.logger.Printf("wifi: attempting recovery via nmcli connection up (attempt %d)", d.recoveryAttempts)
+	how := ""
+	if d.config.RecoveryFunc == nil {
+		how = " via nmcli connection up"
+	}
+	attempt, logger := d.recoveryAttempts, d.logger
 	return func() error {
 		attemptCtx := ctx
 		if timeout > 0 {
@@ -509,6 +549,9 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 				return fmt.Errorf("%w (state %d)", errNMActivating, st)
 			}
 		}
+		// Logged here, after the deferral check, so a deferred attempt
+		// doesn't log an attempt that never happened.
+		logger.Printf("wifi: attempting recovery%s (attempt %d)", how, attempt)
 		return recoveryFn(attemptCtx)
 	}, nil
 }
@@ -523,6 +566,11 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time {
 	d.recoveryInFlight = false
 	switch {
+	case d.inFlightGen != d.recoveryGen:
+		// The cycle this attempt belonged to has ended (wifi came back, or
+		// dropped again) while it ran. Its outcome says nothing about the
+		// current cycle: don't let it park, defer or count against it.
+		d.logger.Printf("wifi: result of an attempt from an earlier recovery cycle: %v", errOrOK(err))
 	case errors.Is(err, errNMActivating):
 		// Not an attempt: don't let it grow the backoff. (A drop while it ran
 		// may already have reset the count.)
@@ -570,6 +618,13 @@ func (d *Daemon) attemptWifiRecovery(ctx context.Context) <-chan time.Time {
 	return d.finishRecovery(ctx, run())
 }
 
+func errOrOK(err error) string {
+	if err == nil {
+		return "succeeded"
+	}
+	return err.Error()
+}
+
 func describeType(t string) string {
 	if t == "" {
 		return "another link"
@@ -588,13 +643,22 @@ func (d *Daemon) stopRecoveryTimer() {
 // applyWifiConfig disables power save and ensures infinite autoconnect retries
 // on all wireless interfaces/connections.
 func (d *Daemon) applyWifiConfig() {
-	ifaces, err := wifi.WirelessInterfaces()
+	nm := d.nmFuncs()
+	if nm.WirelessInterfaces != nil {
+		d.disablePowerSave(nm)
+	}
+	d.ensureInfiniteAutoconnectRetries()
+}
+
+// disablePowerSave turns off power save on every wireless interface.
+func (d *Daemon) disablePowerSave(nm NMFuncs) {
+	ifaces, err := nm.WirelessInterfaces()
 	if err != nil {
 		d.logger.Printf("wifi: failed to list wireless interfaces: %v", err)
 		return
 	}
 	for _, iface := range ifaces {
-		on, err := wifi.PowerSaveEnabled(iface)
+		on, err := nm.PowerSaveEnabled(iface)
 		if err != nil {
 			d.logger.Printf("wifi: %s: could not read power save state: %v", iface, err)
 			continue
@@ -604,14 +668,12 @@ func (d *Daemon) applyWifiConfig() {
 			continue
 		}
 		d.logger.Printf("wifi: %s: disabling power save...", iface)
-		if err := wifi.DisablePowerSave(iface); err != nil {
+		if err := nm.DisablePowerSave(iface); err != nil {
 			d.logger.Printf("wifi: %s: error: %v", iface, err)
 		} else {
 			d.logger.Printf("wifi: %s: power save disabled", iface)
 		}
 	}
-
-	d.ensureInfiniteAutoconnectRetries()
 }
 
 // nmFuncs returns the NM functions to use, falling back to real nmcli.
@@ -626,6 +688,9 @@ func (d *Daemon) nmFuncs() NMFuncs {
 		ConnectionSSID:     wifi.NMConnectionSSID,
 		ConnectionUp:       wifi.NMConnectionUp,
 		WifiDeviceState:    wifi.NMWifiDeviceState,
+		WirelessInterfaces: wifi.WirelessInterfaces,
+		PowerSaveEnabled:   wifi.PowerSaveEnabled,
+		DisablePowerSave:   wifi.DisablePowerSave,
 	}
 }
 
@@ -635,7 +700,9 @@ func (d *Daemon) nmFuncs() NMFuncs {
 func (d *Daemon) ensureInfiniteAutoconnectRetries() {
 	nm := d.nmFuncs()
 
-	conns, err := nm.WifiConnections()
+	ctx, cancel := context.WithTimeout(context.Background(), startupNMTimeout)
+	defer cancel()
+	conns, err := nm.WifiConnections(ctx)
 	if err != nil {
 		d.logger.Printf("wifi: failed to list NM connections: %v", err)
 		return

@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -46,6 +47,7 @@ func TestDaemon_Run_WritesInitialState(t *testing.T) {
 		EnvFilePath:  envPath,
 		PollInterval: time.Hour, // Long interval so we don't get spurious updates
 		Verbose:      false,
+		NMFuncs:      noNMFuncs(), // never the real nmcli or iw
 	}
 
 	d := New(config)
@@ -77,6 +79,7 @@ func TestDaemon_Run_StopsOnContextCancel(t *testing.T) {
 		EnvFilePath:  envPath,
 		PollInterval: time.Hour,
 		Verbose:      false,
+		NMFuncs:      noNMFuncs(), // never the real nmcli or iw
 	}
 
 	d := New(config)
@@ -154,10 +157,10 @@ func newTestDaemon(delay time.Duration, recoveryFunc func(context.Context) error
 func noNMFuncs() *NMFuncs {
 	errNoNM := errors.New("test: real nmcli is not available in tests")
 	return &NMFuncs{
-		WifiConnections:    func() ([]string, error) { return nil, errNoNM },
+		WifiConnections:    func(context.Context) ([]string, error) { return nil, errNoNM },
 		AutoconnectRetries: func(string) (int, error) { return 0, errNoNM },
 		SetRetries:         func(string, int) error { return errNoNM },
-		ConnectionSSID:     func(string) (string, error) { return "", errNoNM },
+		ConnectionSSID:     func(context.Context, string) (string, error) { return "", errNoNM },
 		ConnectionUp:       func(context.Context, string) error { return errNoNM },
 	}
 }
@@ -871,7 +874,7 @@ func TestEnsureInfiniteAutoconnectRetries_SetsNonZeroToZero(t *testing.T) {
 	}
 
 	d, logBuf := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet"}, nil
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -911,7 +914,7 @@ func TestEnsureInfiniteAutoconnectRetries_AlreadyInfinite(t *testing.T) {
 	setCalled := false
 
 	d, logBuf := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet"}, nil
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -944,7 +947,7 @@ func TestEnsureInfiniteAutoconnectRetries_MultipleConnections(t *testing.T) {
 	var setConns []string
 
 	d, _ := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet", "WorkNet", "GuestNet"}, nil
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -974,7 +977,7 @@ func TestEnsureInfiniteAutoconnectRetries_NoConnections(t *testing.T) {
 	setCalled := false
 
 	d, logBuf := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return nil, nil
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -1001,7 +1004,7 @@ func TestEnsureInfiniteAutoconnectRetries_NoConnections(t *testing.T) {
 
 func TestEnsureInfiniteAutoconnectRetries_ListError(t *testing.T) {
 	d, logBuf := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return nil, errors.New("nmcli not responding")
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -1029,7 +1032,7 @@ func TestEnsureInfiniteAutoconnectRetries_ReadRetriesError(t *testing.T) {
 	setCalled := false
 
 	d, logBuf := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet"}, nil
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -1055,7 +1058,7 @@ func TestEnsureInfiniteAutoconnectRetries_ReadRetriesError(t *testing.T) {
 
 func TestEnsureInfiniteAutoconnectRetries_SetRetriesError(t *testing.T) {
 	d, logBuf := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet"}, nil
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -1079,7 +1082,7 @@ func TestEnsureInfiniteAutoconnectRetries_ReadErrorContinuesToNext(t *testing.T)
 	var setConns []string
 
 	d, _ := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"BadConn", "GoodConn"}, nil
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -1104,7 +1107,7 @@ func TestEnsureInfiniteAutoconnectRetries_ReadErrorContinuesToNext(t *testing.T)
 func TestEnsureInfiniteAutoconnectRetries_SpecificRetryCount(t *testing.T) {
 	// Verify the "was N" in the log message shows the actual retry count
 	d, logBuf := newNMTestDaemon(&NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"MyNet"}, nil
 		},
 		AutoconnectRetries: func(conn string) (int, error) {
@@ -1138,6 +1141,18 @@ func TestNMFuncs_DefaultsToRealFuncs(t *testing.T) {
 	if fns.SetRetries == nil {
 		t.Error("SetRetries should not be nil")
 	}
+	for name, fn := range map[string]any{
+		"ConnectionSSID":     fns.ConnectionSSID,
+		"ConnectionUp":       fns.ConnectionUp,
+		"WifiDeviceState":    fns.WifiDeviceState,
+		"WirelessInterfaces": fns.WirelessInterfaces,
+		"PowerSaveEnabled":   fns.PowerSaveEnabled,
+		"DisablePowerSave":   fns.DisablePowerSave,
+	} {
+		if reflect.ValueOf(fn).IsNil() {
+			t.Errorf("%s should not be nil", name)
+		}
+	}
 }
 
 func TestNMFuncs_UsesInjected(t *testing.T) {
@@ -1145,7 +1160,7 @@ func TestNMFuncs_UsesInjected(t *testing.T) {
 	d := &Daemon{
 		config: Config{
 			NMFuncs: &NMFuncs{
-				WifiConnections: func() ([]string, error) {
+				WifiConnections: func(context.Context) ([]string, error) {
 					called = true
 					return nil, nil
 				},
@@ -1156,7 +1171,7 @@ func TestNMFuncs_UsesInjected(t *testing.T) {
 	}
 
 	fns := d.nmFuncs()
-	fns.WifiConnections()
+	fns.WifiConnections(context.Background())
 
 	if !called {
 		t.Error("expected injected WifiConnections to be called")
@@ -1184,10 +1199,10 @@ type recoveryNM struct {
 
 func (r *recoveryNM) funcs() *NMFuncs {
 	return &NMFuncs{
-		WifiConnections: func() ([]string, error) {
+		WifiConnections: func(context.Context) ([]string, error) {
 			return r.conns, r.connsErr
 		},
-		ConnectionSSID: func(conn string) (string, error) {
+		ConnectionSSID: func(_ context.Context, conn string) (string, error) {
 			r.ssidCalls = append(r.ssidCalls, conn)
 			if err, ok := r.ssidErr[conn]; ok {
 				return "", err
@@ -1448,7 +1463,7 @@ func TestRecoverWifi_NilConnectionSSIDDoesNotPanic(t *testing.T) {
 	var upCalls []string
 	d := &Daemon{
 		config: Config{NMFuncs: &NMFuncs{
-			WifiConnections: func() ([]string, error) { return []string{"NetA", "NetB"}, nil },
+			WifiConnections: func(context.Context) ([]string, error) { return []string{"NetA", "NetB"}, nil },
 			ConnectionUp: func(ctx context.Context, conn string) error {
 				upCalls = append(upCalls, conn)
 				return nil

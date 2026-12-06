@@ -11,9 +11,10 @@ import (
 
 // NMWifiConnections returns the names of NetworkManager connections whose type
 // is "802-11-wireless". Returns nil (not an error) if nmcli is not installed.
-func NMWifiConnections() ([]string, error) {
+// ctx bounds the call, so a wedged NetworkManager can't hang the caller.
+func NMWifiConnections(ctx context.Context) ([]string, error) {
 	// --terse gives machine-readable output: NAME:UUID:TYPE:DEVICE
-	out, err := exec.Command("nmcli", "--terse", "--fields", "NAME,TYPE", "connection", "show").CombinedOutput()
+	out, err := exec.CommandContext(ctx, "nmcli", "--terse", "--fields", "NAME,TYPE", "connection", "show").CombinedOutput()
 	if err != nil {
 		if isExecNotFound(err) {
 			return nil, nil
@@ -86,8 +87,8 @@ func isExecNotFound(err error) bool {
 // connection's NAME is not reliably the SSID — netplan, for instance, names
 // connections like "netplan-wlan0-example.net" for SSID "example.net" — so callers
 // matching a live SSID to a saved connection must read this field.
-func NMConnectionSSID(connName string) (string, error) {
-	out, err := exec.Command("nmcli", "--terse", "--fields", "802-11-wireless.ssid",
+func NMConnectionSSID(ctx context.Context, connName string) (string, error) {
+	out, err := exec.CommandContext(ctx, "nmcli", "--terse", "--fields", "802-11-wireless.ssid",
 		"connection", "show", connName).CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("nmcli connection show %q: %w: %s", connName, err, out)
@@ -131,7 +132,11 @@ func unescapeNMTerse(s string) string {
 // and gets an address in about 10s on a good link.
 const (
 	maxConnectionUpWait = 45 * time.Second
-	minConnectionUpWait = 5 * time.Second
+	// minConnectionUpWait is the shortest wait asked for when time allows;
+	// floorConnectionUpWait is the least ever asked for (nmcli takes whole
+	// seconds, and --wait 0 means "don't wait").
+	minConnectionUpWait   = 5 * time.Second
+	floorConnectionUpWait = 1 * time.Second
 	// deadlineMargin leaves time for nmcli to report before ctx kills it.
 	deadlineMargin = 2 * time.Second
 )
@@ -141,16 +146,25 @@ const (
 // gives up and reports before the context kills it. The daemon gives each
 // candidate connection its own share of the attempt's deadline
 // (--wifi-recovery-timeout), so this is what keeps one slow candidate from
-// starving the rest.
+// starving the rest. The wait never exceeds the time left, even when that is
+// under minConnectionUpWait.
+//
+// It bounds how long nmcli waits, not the activation: NetworkManager carries
+// on activating after --wait expires, until the next candidate's
+// "connection up" replaces it.
 func connectionUpWait(ctx context.Context, now time.Time) time.Duration {
 	wait := maxConnectionUpWait
 	if dl, ok := ctx.Deadline(); ok {
-		if rem := dl.Sub(now) - deadlineMargin; rem < wait {
-			wait = rem
+		rem := dl.Sub(now)
+		if r := rem - deadlineMargin; r < wait {
+			wait = r
+		}
+		if wait < minConnectionUpWait {
+			wait = min(minConnectionUpWait, rem)
 		}
 	}
-	if wait < minConnectionUpWait {
-		wait = minConnectionUpWait
+	if wait < floorConnectionUpWait {
+		wait = floorConnectionUpWait
 	}
 	return wait.Truncate(time.Second)
 }

@@ -281,7 +281,7 @@ Each attempt runs off the main loop, so state keeps being written while `nmcli` 
 - re-reads the monitor's live state, and skips the attempt if WiFi is already up: re-activating a working connection would drop it;
 - asks NetworkManager whether it is itself still activating WiFi (device states 40–90, e.g. on a slow boot or DHCP), and if so defers rather than restarting that activation. This is capped at two deferrals in a row. The `need-auth` state (60) is never deferred: on these Pis it is how a handshake timeout leads into the `no-secrets` failure that recovery exists to break.
 
-If NetworkManager has no saved WiFi connections at all, there is nothing to bring up: recovery logs it once and stops until WiFi state changes, rather than retrying for ever. Negative or zero durations for the recovery flags are rejected at startup.
+If NetworkManager has no saved WiFi connections at all, there is nothing to bring up: recovery logs it once and stops until WiFi state changes, rather than retrying for ever. A negative delay, or a zero or negative max delay or timeout, is rejected at startup (a delay of 0 disables recovery).
 
 Recovery is also armed when the daemon starts, or WiFi hardware appears, while the host has no network at all, since no connected→disconnected transition will ever arrive in that case. That kind of recovery is called off as soon as any link (e.g. ethernet) comes up: a host on ethernet with idle WiFi is left alone. WiFi that was in use and dropped keeps being retried even if ethernet is up.
 
@@ -330,28 +330,30 @@ This project was written entirely by Claude (Opus 4.5) in a single session.
 
 | File | Lines | Purpose |
 |------|-------|---------|
-| `daemon/daemon_test.go` | 1703 | Daemon + wifi recovery tests |
-| `network/monitor_test.go` | 869 | Monitor tests |
-| `daemon/daemon.go` | 681 | Main daemon loop, wifi recovery |
-| `network/monitor.go` | 474 | Network state monitoring |
-| `wifi/nmconnections_test.go` | 277 | NetworkManager wrapper tests |
+| `daemon/daemon_test.go` | 1718 | Daemon + wifi recovery tests |
+| `network/monitor_test.go` | 901 | Monitor tests |
+| `daemon/daemon.go` | 748 | Main daemon loop, wifi recovery |
+| `network/monitor.go` | 476 | Network state monitoring |
+| `wifi/nmconnections_test.go` | 278 | NetworkManager wrapper tests |
 | `daemon/replay_test.go` | 222 | Replays a real outage; fixture leak guard |
 | `daemon/recovery_cycle_test.go` | 219 | Recovery cycle edge cases |
+| `wifi/nmconnections.go` | 211 | NetworkManager (nmcli) wrappers |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
-| `wifi/nmconnections.go` | 197 | NetworkManager (nmcli) wrappers |
+| `daemon/recovery_edges_test.go` | 191 | Recovery: stale results, no-hardware gaps, live state |
+| `daemon/run_loop_test.go` | 186 | Drives Run's recovery loop with a fake network |
 | `network/state_test.go` | 175 | State type tests |
 | `network/netlink_linux.go` | 150 | Linux netlink implementation |
 | `network/netlink.go` | 111 | Netlink types + interface classification |
 | `envwriter/writer.go` | 94 | Atomic file writing |
 | `network/netlink_test.go` | 92 | Netlink helper tests |
 | `network/state.go` | 82 | Network state types |
-| `wifi/connectionup_test.go` | 55 | nmcli wait and device-state tests |
+| `wifi/connectionup_test.go` | 57 | nmcli wait and device-state tests |
 | `wifi/powersave.go` | 54 | WiFi power save control (iw) |
 | `main.go` | 53 | CLI entry point |
 | `wifi/powersave_test.go` | 42 | Power save tests |
 | `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
 
-Totals: **1934 lines of source, 3856 of tests** (Go only).
+Totals: **2017 lines of source, 4283 of tests** (Go only).
 
 ## License
 

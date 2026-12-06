@@ -338,8 +338,10 @@ func (m *Monitor) queryState() State {
 		state.Type = TypeEthernet
 	}
 
-	// If primary is ethernet but wifi exists, check wifi status separately
-	if state.Type == TypeEthernet && hasWifi {
+	// If the primary link isn't wifi (ethernet, a USB gadget, a modem, a VPN
+	// holding the default route...) but wifi exists, check wifi separately;
+	// otherwise a working wifi link would read as disconnected.
+	if state.Type != TypeWifi && hasWifi {
 		for _, link := range links {
 			if isWifiInterface(link.Name) {
 				if link.Up && link.Running {

@@ -74,7 +74,7 @@ func TestRecovery_NoSavedConnectionsParks(t *testing.T) {
 	ctx := context.Background()
 	d, logBuf := newTestDaemonWithLog(time.Hour, nil)
 	defer d.stopRecoveryTimer()
-	d.config.NMFuncs = &NMFuncs{WifiConnections: func() ([]string, error) { return nil, nil }}
+	d.config.NMFuncs = &NMFuncs{WifiConnections: func(context.Context) ([]string, error) { return nil, nil }}
 	d.lastWifiStatus = network.WifiStatusDisconnected
 
 	update(ctx, d, offline)
@@ -165,7 +165,7 @@ func TestRecovery_NeedAuthIsNotDeferred(t *testing.T) {
 func TestRecovery_EachCandidateGetsAShareOfTheDeadline(t *testing.T) {
 	var budgets []time.Duration
 	nm := noNMFuncs()
-	nm.WifiConnections = func() ([]string, error) { return []string{"a", "b", "c"}, nil }
+	nm.WifiConnections = func(context.Context) ([]string, error) { return []string{"a", "b", "c"}, nil }
 	nm.ConnectionUp = func(ctx context.Context, _ string) error {
 		dl, ok := ctx.Deadline()
 		if !ok {

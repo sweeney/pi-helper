@@ -867,3 +867,35 @@ func TestQueryState_RealInterfaceStillFoundWithoutDefaultRoute(t *testing.T) {
 		t.Errorf("Type = %q, want %q", state.Type, TypeEthernet)
 	}
 }
+
+func TestMonitor_State_WifiCheckedWhenPrimaryIsNeitherWifiNorEthernet(t *testing.T) {
+	// A USB gadget, modem or VPN can hold the default route while wifi is
+	// up; wifi must still read as connected.
+	for _, primary := range []string{"usb0", "wwan0", "ppp0", "enx001122334455"} {
+		t.Run(primary, func(t *testing.T) {
+			mock := NewMockNetlinkProvider()
+			mock.links = []LinkInfo{
+				{Name: "lo", Index: 1, Up: true, Running: true},
+				{Name: primary, Index: 2, Up: true, Running: true},
+				{Name: "wlan0", Index: 3, Up: true, Running: true},
+			}
+			mock.addrs = map[int][]AddrInfo{
+				2: {{LinkIndex: 2, IP: net.ParseIP("192.0.2.50"), Mask: net.CIDRMask(24, 32)}},
+				3: {{LinkIndex: 3, IP: net.ParseIP("192.0.2.51"), Mask: net.CIDRMask(24, 32)}},
+			}
+			mock.routes = []RouteInfo{{LinkIndex: 2, Dst: nil, Gateway: net.ParseIP("192.0.2.1")}}
+
+			m := NewMonitor(WithNetlinkProvider(mock), WithPollInterval(time.Hour))
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if err := m.Start(ctx); err != nil {
+				t.Fatalf("Start() error = %v", err)
+			}
+			defer m.Stop()
+
+			if got := m.State().WifiStatus; got != WifiStatusConnected {
+				t.Errorf("WifiStatus = %q with %s primary, want %q", got, primary, WifiStatusConnected)
+			}
+		})
+	}
+}
