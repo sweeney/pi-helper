@@ -189,3 +189,36 @@ func TestRecovery_DeferredAttemptIsNotLoggedAsAnAttempt(t *testing.T) {
 		t.Errorf("attempt 1 logged %d times, want 1 (a custom RecoveryFunc is not \"via nmcli\"):\n%s", n, logBuf.String())
 	}
 }
+
+func TestRecovery_MissedStatusChangeDoesNotPostponeADueAttempt(t *testing.T) {
+	// The live state differs from lastState only in status (a missed
+	// disconnected -> connecting update) and wifi is still down: the attempt
+	// is due now, not after another full backoff period.
+	for _, tc := range []struct {
+		name string
+		prev string
+	}{
+		{"after a drop", network.WifiStatusConnected},
+		{"booted offline", network.WifiStatusDisconnected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			d := newTestDaemon(time.Hour, failRecov)
+			defer d.stopRecoveryTimer()
+			d.lastWifiStatus = tc.prev
+			update(ctx, d, offline)
+
+			d.currentState = func() network.State { return conning }
+			run, next := d.beginRecovery(ctx)
+			if run == nil {
+				t.Fatal("the due attempt was skipped")
+			}
+			if next != nil || d.wifiRecoveryTimer != nil {
+				t.Error("no timer should be left armed while the attempt runs")
+			}
+			if d.lastState.Status != network.StatusConnecting {
+				t.Error("the live state should still be published")
+			}
+		})
+	}
+}

@@ -32,8 +32,8 @@ type Config struct {
 // NMFuncs allows injecting NetworkManager operations for testing.
 type NMFuncs struct {
 	WifiConnections    func(ctx context.Context) ([]string, error)
-	AutoconnectRetries func(connName string) (int, error)
-	SetRetries         func(connName string, retries int) error
+	AutoconnectRetries func(ctx context.Context, connName string) (int, error)
+	SetRetries         func(ctx context.Context, connName string, retries int) error
 	ConnectionSSID     func(ctx context.Context, connName string) (string, error)
 	ConnectionUp       func(ctx context.Context, connName string) error
 	// WifiDeviceState returns NM's numeric state for the wifi device (e.g.
@@ -46,7 +46,9 @@ type NMFuncs struct {
 	DisablePowerSave   func(iface string) error
 }
 
-// startupNMTimeout bounds the nmcli calls made at start-up.
+// startupNMTimeout bounds the nmcli calls made at start-up (listing wifi
+// connections, then reading and setting autoconnect-retries on each), so a
+// wedged NetworkManager can't hold up the main loop.
 const startupNMTimeout = 30 * time.Second
 
 // ErrNoWifiConnections means NetworkManager has no saved wifi connection to
@@ -497,6 +499,7 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 				d.rememberWifiSSID(now)
 				d.writeState(now)
 			}
+			gen := d.recoveryGen
 			next := d.handleWifiRecovery(ctx, now)
 			if !d.wantsRecovery() {
 				if now.WifiStatus != network.WifiStatusDisconnected {
@@ -506,11 +509,17 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 				}
 				return nil, next
 			}
-			if d.wifiRecoveryTimer != nil {
-				// The update started a new cycle (e.g. a drop we missed);
-				// let its timer run.
+			if d.recoveryGen != gen && d.wifiRecoveryTimer != nil {
+				// The update started a new cycle (a drop we missed, or wifi
+				// back from no-hardware after being in use): let its timer
+				// run from the base delay.
 				return nil, next
 			}
+			// Same cycle, still wanted: this attempt is due now. Drop any
+			// timer the update armed (e.g. "down with no network" after a
+			// missed status change), or the attempt would wait a full
+			// backoff period for nothing.
+			d.stopRecoveryTimer()
 		}
 	}
 
@@ -712,7 +721,7 @@ func (d *Daemon) ensureInfiniteAutoconnectRetries() {
 	}
 
 	for _, conn := range conns {
-		retries, err := nm.AutoconnectRetries(conn)
+		retries, err := nm.AutoconnectRetries(ctx, conn)
 		if err != nil {
 			d.logger.Printf("wifi: %s: could not read autoconnect-retries: %v", conn, err)
 			continue
@@ -722,7 +731,7 @@ func (d *Daemon) ensureInfiniteAutoconnectRetries() {
 			continue
 		}
 		d.logger.Printf("wifi: %s: setting autoconnect-retries to infinite (was %d)...", conn, retries)
-		if err := nm.SetRetries(conn, 0); err != nil {
+		if err := nm.SetRetries(ctx, conn, 0); err != nil {
 			d.logger.Printf("wifi: %s: error: %v", conn, err)
 		} else {
 			d.logger.Printf("wifi: %s: autoconnect-retries set to infinite", conn)

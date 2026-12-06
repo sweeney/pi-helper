@@ -158,8 +158,8 @@ func noNMFuncs() *NMFuncs {
 	errNoNM := errors.New("test: real nmcli is not available in tests")
 	return &NMFuncs{
 		WifiConnections:    func(context.Context) ([]string, error) { return nil, errNoNM },
-		AutoconnectRetries: func(string) (int, error) { return 0, errNoNM },
-		SetRetries:         func(string, int) error { return errNoNM },
+		AutoconnectRetries: func(context.Context, string) (int, error) { return 0, errNoNM },
+		SetRetries:         func(context.Context, string, int) error { return errNoNM },
 		ConnectionSSID:     func(context.Context, string) (string, error) { return "", errNoNM },
 		ConnectionUp:       func(context.Context, string) error { return errNoNM },
 	}
@@ -877,10 +877,10 @@ func TestEnsureInfiniteAutoconnectRetries_SetsNonZeroToZero(t *testing.T) {
 		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet"}, nil
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			return -1, nil // default (not infinite)
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			setCalls = append(setCalls, struct {
 				conn    string
 				retries int
@@ -917,10 +917,10 @@ func TestEnsureInfiniteAutoconnectRetries_AlreadyInfinite(t *testing.T) {
 		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet"}, nil
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			return 0, nil // already infinite
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			setCalled = true
 			return nil
 		},
@@ -950,10 +950,10 @@ func TestEnsureInfiniteAutoconnectRetries_MultipleConnections(t *testing.T) {
 		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet", "WorkNet", "GuestNet"}, nil
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			return retryMap[conn], nil
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			setConns = append(setConns, conn)
 			return nil
 		},
@@ -980,11 +980,11 @@ func TestEnsureInfiniteAutoconnectRetries_NoConnections(t *testing.T) {
 		WifiConnections: func(context.Context) ([]string, error) {
 			return nil, nil
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			t.Error("should not be called with no connections")
 			return 0, nil
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			setCalled = true
 			return nil
 		},
@@ -1007,11 +1007,11 @@ func TestEnsureInfiniteAutoconnectRetries_ListError(t *testing.T) {
 		WifiConnections: func(context.Context) ([]string, error) {
 			return nil, errors.New("nmcli not responding")
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			t.Error("should not be called on list error")
 			return 0, nil
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			t.Error("should not be called on list error")
 			return nil
 		},
@@ -1035,10 +1035,10 @@ func TestEnsureInfiniteAutoconnectRetries_ReadRetriesError(t *testing.T) {
 		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet"}, nil
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			return 0, errors.New("connection not found")
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			setCalled = true
 			return nil
 		},
@@ -1061,10 +1061,10 @@ func TestEnsureInfiniteAutoconnectRetries_SetRetriesError(t *testing.T) {
 		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"HomeNet"}, nil
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			return -1, nil
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			return errors.New("permission denied")
 		},
 	})
@@ -1085,13 +1085,13 @@ func TestEnsureInfiniteAutoconnectRetries_ReadErrorContinuesToNext(t *testing.T)
 		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"BadConn", "GoodConn"}, nil
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			if conn == "BadConn" {
 				return 0, errors.New("read error")
 			}
 			return 5, nil
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			setConns = append(setConns, conn)
 			return nil
 		},
@@ -1110,10 +1110,10 @@ func TestEnsureInfiniteAutoconnectRetries_SpecificRetryCount(t *testing.T) {
 		WifiConnections: func(context.Context) ([]string, error) {
 			return []string{"MyNet"}, nil
 		},
-		AutoconnectRetries: func(conn string) (int, error) {
+		AutoconnectRetries: func(_ context.Context, conn string) (int, error) {
 			return 4, nil
 		},
-		SetRetries: func(conn string, retries int) error {
+		SetRetries: func(_ context.Context, conn string, retries int) error {
 			return nil
 		},
 	})
@@ -1164,8 +1164,8 @@ func TestNMFuncs_UsesInjected(t *testing.T) {
 					called = true
 					return nil, nil
 				},
-				AutoconnectRetries: func(string) (int, error) { return 0, nil },
-				SetRetries:         func(string, int) error { return nil },
+				AutoconnectRetries: func(context.Context, string) (int, error) { return 0, nil },
+				SetRetries:         func(context.Context, string, int) error { return nil },
 			},
 		},
 	}

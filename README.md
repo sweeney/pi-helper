@@ -332,14 +332,14 @@ This project was written entirely by Claude (Opus 4.5) in a single session.
 |------|-------|---------|
 | `daemon/daemon_test.go` | 1718 | Daemon + wifi recovery tests |
 | `network/monitor_test.go` | 901 | Monitor tests |
-| `daemon/daemon.go` | 748 | Main daemon loop, wifi recovery |
+| `daemon/daemon.go` | 757 | Main daemon loop, wifi recovery |
 | `network/monitor.go` | 476 | Network state monitoring |
 | `wifi/nmconnections_test.go` | 278 | NetworkManager wrapper tests |
+| `daemon/recovery_edges_test.go` | 224 | Recovery: stale results, no-hardware gaps, live state |
 | `daemon/replay_test.go` | 222 | Replays a real outage; fixture leak guard |
 | `daemon/recovery_cycle_test.go` | 219 | Recovery cycle edge cases |
 | `wifi/nmconnections.go` | 211 | NetworkManager (nmcli) wrappers |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
-| `daemon/recovery_edges_test.go` | 191 | Recovery: stale results, no-hardware gaps, live state |
 | `daemon/run_loop_test.go` | 186 | Drives Run's recovery loop with a fake network |
 | `network/state_test.go` | 175 | State type tests |
 | `network/netlink_linux.go` | 150 | Linux netlink implementation |
@@ -353,7 +353,7 @@ This project was written entirely by Claude (Opus 4.5) in a single session.
 | `wifi/powersave_test.go` | 42 | Power save tests |
 | `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
 
-Totals: **2017 lines of source, 4283 of tests** (Go only).
+Totals: **2026 lines of source, 4316 of tests** (Go only).
 
 ## License
 

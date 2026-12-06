@@ -45,8 +45,8 @@ func parseNMConnections(output string) []string {
 
 // NMAutoconnectRetries returns the autoconnect-retries value for a connection.
 // 0 means infinite, -1 means default (usually 4).
-func NMAutoconnectRetries(connName string) (int, error) {
-	out, err := exec.Command("nmcli", "--terse", "--fields", "connection.autoconnect-retries",
+func NMAutoconnectRetries(ctx context.Context, connName string) (int, error) {
+	out, err := exec.CommandContext(ctx, "nmcli", "--terse", "--fields", "connection.autoconnect-retries",
 		"connection", "show", connName).CombinedOutput()
 	if err != nil {
 		return 0, fmt.Errorf("nmcli connection show %q: %w: %s", connName, err, out)
@@ -70,8 +70,8 @@ func parseAutoconnectRetries(output string) int {
 
 // NMSetAutoconnectRetries sets autoconnect-retries for a connection.
 // Use 0 for infinite retries.
-func NMSetAutoconnectRetries(connName string, retries int) error {
-	out, err := exec.Command("nmcli", "connection", "modify", connName,
+func NMSetAutoconnectRetries(ctx context.Context, connName string, retries int) error {
+	out, err := exec.CommandContext(ctx, "nmcli", "connection", "modify", connName,
 		"connection.autoconnect-retries", fmt.Sprintf("%d", retries)).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("nmcli connection modify %q: %w: %s", connName, err, out)
