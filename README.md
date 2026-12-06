@@ -77,6 +77,7 @@ make deploy HOST=pi@raspberrypi.local
 
 - **Detects the target architecture** over SSH (`uname -m`) and builds the matching binary — `arm64`, `armv7`, `armv6`, or `amd64`. No need to pick a build target by hand.
 - Uploads a timestamp-versioned binary to `/opt/pi-helper/bin/pi-helper-<version>` and atomically swaps the `pi-helper` symlink to point at it.
+- **Survives a bad link.** A Pi whose wifi is struggling can answer pings and small SSH commands while bulk transfers stall. The upload uses `rsync --partial --append-verify`, retried up to 30 times, so each try resumes where the last stopped. It lands in a hidden `.part` file and becomes a version only once its SHA-256 matches the local build. Every SSH command has connect and keepalive timeouts and is retried if the connection fails. The Pi needs `rsync` installed.
 - Restarts the service and **verifies** the deploy: the service is active, the running binary reports the version just built, and `/run/pi-helper.env` has been written *by the new process*. `/run` is tmpfs and survives a service restart, so the env file is deleted before the restart — otherwise the previous process's file would satisfy the check and a daemon that never wrote anything would look healthy. The check then waits up to 30s for the file to reappear (on a Pi, wifi can take ~10s to associate) and prints its contents.
 - Prunes old versioned binaries, keeping the most recent 3 (so rollback is just re-pointing the symlink).
 
@@ -236,6 +237,7 @@ pi-helper/
 go test ./...           # Run all tests
 go test -v ./...        # Verbose output
 go test -race ./...     # With race detector
+bash deploy/test-deploy.sh   # deploy.sh against a fake Pi (no network)
 ```
 
 ### How It Works
