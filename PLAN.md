@@ -77,7 +77,7 @@ type EnvWriter interface {
 - Polling backup every 30 seconds (configurable)
 - Determines primary interface by: has default route > has IP > link up
 - Wifi detection via interface name (wlan*) and wireless extensions
-- SSID detection via `wpa_cli` or `iwgetid`
+- SSID detection via `iw dev <if> link`, falling back to `iwgetid` (not `wpa_cli`, which can't get replies under `PrivateTmp`; see issue #9)
 - Hostname via `os.Hostname` (portable across all build targets, unlike netlink)
 
 ### 2. Env Writer
@@ -168,7 +168,7 @@ EnvironmentFile=-/run/pi-helper.env
 ### Key Test Cases
 - File permissions are world-readable (0644)
 - Link detection uses IFF_LOWER_UP not IFF_RUNNING
-- SSID parsing handles various wpa_cli output formats
+- SSID parsing handles `iw dev <if> link` output, including "Not connected."
 - Interface up but not running is not detected as connected
 - All state fields populated for wifi connections
 

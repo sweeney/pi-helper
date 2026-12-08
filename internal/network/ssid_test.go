@@ -1,8 +1,11 @@
 package network
 
 import (
+	"bytes"
 	"context"
-	"errors"
+	"log"
+	"os/exec"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -28,7 +31,7 @@ func (f *fakeRunner) run(ctx context.Context, name string, _ ...string) ([]byte,
 	}
 	out, ok := f.reply[name]
 	if !ok {
-		return nil, errors.New("exit status 1")
+		return nil, exec.ErrNotFound
 	}
 	return []byte(out), nil
 }
@@ -39,56 +42,126 @@ func (f *fakeRunner) called() []string {
 	return append([]string(nil), f.calls...)
 }
 
-func TestGetWifiSSID_PrefersIwgetid(t *testing.T) {
-	f := &fakeRunner{reply: map[string]string{"iwgetid": "example.net\n", "wpa_cli": "ssid=other\n"}}
-	m := NewMonitor(WithCommandRunner(f.run))
-	if got := m.getWifiSSID("wlan0"); got != "example.net" {
-		t.Fatalf("SSID = %q, want example.net", got)
-	}
-	if calls := f.called(); len(calls) != 1 || calls[0] != "iwgetid" {
-		t.Errorf("calls = %v, want only iwgetid", calls)
+const iwLinkUp = "Connected to 02:00:00:00:00:01 (on wlan0)\n\tSSID: example.net\n\tfreq: 2437\n\tsignal: -67 dBm\n"
+
+func newSSIDMonitor(f *fakeRunner) (*Monitor, *bytes.Buffer) {
+	var buf bytes.Buffer
+	m := NewMonitor(WithCommandRunner(f.run), WithLogger(log.New(&buf, "", 0)))
+	return m, &buf
+}
+
+func TestParseIwLinkSSID(t *testing.T) {
+	for _, tt := range []struct{ name, out, want string }{
+		{"connected", iwLinkUp, "example.net"},
+		{"not connected", "Not connected.\n", ""},
+		{"spaces in SSID", "Connected to 02:00:00:00:00:01 (on wlan0)\n\tSSID: my home net\n", "my home net"},
+		{"empty", "", ""},
+	} {
+		if got := parseIwLinkSSID(tt.out); got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }
 
-func TestGetWifiSSID_FallsBackToWpaCli(t *testing.T) {
-	f := &fakeRunner{reply: map[string]string{"wpa_cli": "bssid=02:00:00:00:00:01\nssid=example.net\nid=0\n"}}
-	m := NewMonitor(WithCommandRunner(f.run))
+func TestGetWifiSSID_PrefersIw(t *testing.T) {
+	f := &fakeRunner{reply: map[string]string{"iw": iwLinkUp, "iwgetid": "other\n"}}
+	m, _ := newSSIDMonitor(f)
 	if got := m.getWifiSSID("wlan0"); got != "example.net" {
 		t.Fatalf("SSID = %q, want example.net", got)
+	}
+	if calls := f.called(); len(calls) != 1 || calls[0] != "iw" {
+		t.Errorf("calls = %v, want only iw", calls)
+	}
+}
+
+func TestGetWifiSSID_FallsBackToIwgetid(t *testing.T) {
+	f := &fakeRunner{reply: map[string]string{"iwgetid": "example.net\n"}}
+	m, _ := newSSIDMonitor(f)
+	if got := m.getWifiSSID("wlan0"); got != "example.net" {
+		t.Fatalf("SSID = %q, want example.net", got)
+	}
+}
+
+func TestGetWifiSSID_NeverRunsWpaCli(t *testing.T) {
+	// Under the shipped unit's PrivateTmp, wpa_cli can only time out.
+	f := &fakeRunner{}
+	m, _ := newSSIDMonitor(f)
+	m.getWifiSSID("wlan0")
+	for _, c := range f.called() {
+		if c == "wpa_cli" {
+			t.Fatal("wpa_cli was run")
+		}
 	}
 }
 
 func TestGetWifiSSID_HungToolCannotHoldUpThePoll(t *testing.T) {
-	// The field case: wpa_cli under PrivateTmp never gets its reply and waits
-	// out its own 10 s timeout. With iwgetid also unavailable, the lookup
-	// must still return within the bound, not after 10 s.
-	f := &fakeRunner{hang: map[string]bool{"wpa_cli": true}}
-	m := NewMonitor(WithCommandRunner(f.run))
+	// A lookup that never answers (as wpa_cli did, for 10 s) must be cut off
+	// at the bound, and the next tool still tried.
+	f := &fakeRunner{hang: map[string]bool{"iw": true}, reply: map[string]string{"iwgetid": "example.net"}}
+	m, _ := newSSIDMonitor(f)
 	m.ssidTimeout = 50 * time.Millisecond
 
 	start := time.Now()
 	got := m.getWifiSSID("wlan0")
-	elapsed := time.Since(start)
-
-	if got != "" {
-		t.Errorf("SSID = %q, want empty", got)
-	}
-	if elapsed > time.Second {
+	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Errorf("lookup took %v; a hung tool must be cut off at the timeout", elapsed)
 	}
-	if calls := f.called(); len(calls) != 2 {
-		t.Errorf("calls = %v, want iwgetid then wpa_cli", calls)
+	if got != "example.net" {
+		t.Errorf("SSID = %q, want the fallback's example.net", got)
 	}
 }
 
-func TestGetWifiSSID_HungWpaCliIsNotReachedWhenIwgetidAnswers(t *testing.T) {
-	f := &fakeRunner{reply: map[string]string{"iwgetid": "example.net"}, hang: map[string]bool{"wpa_cli": true}}
-	m := NewMonitor(WithCommandRunner(f.run))
+func TestGetWifiSSID_ShutdownCancelsALookup(t *testing.T) {
+	f := &fakeRunner{hang: map[string]bool{"iw": true, "iwgetid": true}}
+	m, _ := newSSIDMonitor(f)
+	ctx, cancel := context.WithCancel(context.Background())
+	m.runCtx = ctx
+	cancel()
+
 	start := time.Now()
-	if got := m.getWifiSSID("wlan0"); got != "example.net" {
-		t.Fatalf("SSID = %q, want example.net", got)
-	}
+	m.getWifiSSID("wlan0")
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Errorf("lookup took %v; wpa_cli should not have been run", elapsed)
+		t.Errorf("lookup took %v after shutdown; it should return at once", elapsed)
+	}
+}
+
+func TestGetWifiSSID_FailureIsLoggedOnce(t *testing.T) {
+	// A host without iw or iwgetid must say so in the normal log, once, not
+	// silently publish an empty SSID.
+	f := &fakeRunner{}
+	m, buf := newSSIDMonitor(f)
+	for i := 0; i < 3; i++ {
+		m.getWifiSSID("wlan0")
+	}
+	if n := strings.Count(buf.String(), "can't read the wifi SSID"); n != 1 {
+		t.Fatalf("warning logged %d times, want 1:\n%s", n, buf.String())
+	}
+	if !strings.Contains(buf.String(), "iw:") || !strings.Contains(buf.String(), "iwgetid:") {
+		t.Errorf("warning should name both tools:\n%s", buf.String())
+	}
+
+	// After a success, a later failure is reported again.
+	f.reply = map[string]string{"iw": iwLinkUp}
+	m.getWifiSSID("wlan0")
+	f.reply = nil
+	m.getWifiSSID("wlan0")
+	if n := strings.Count(buf.String(), "can't read the wifi SSID"); n != 2 {
+		t.Errorf("warning logged %d times after a success and a new failure, want 2", n)
+	}
+}
+
+func TestExecRunner_HonoursTheTimeout(t *testing.T) {
+	if _, err := exec.LookPath("sleep"); err != nil {
+		t.Skip("no sleep binary")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := execRunner(ctx, "sleep", "5")
+	if err == nil {
+		t.Fatal("expected an error from a killed command")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("took %v; the command should be killed at the deadline", elapsed)
 	}
 }

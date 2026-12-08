@@ -2,6 +2,8 @@ package network
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -23,14 +25,20 @@ const hostnameNone = "(none)"
 type CommandRunner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
 func execRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, name, args...).Output()
+	cmd := exec.CommandContext(ctx, name, args...)
+	// CommandContext kills only the direct child; if a grandchild holds
+	// stdout open, Output would wait for it. WaitDelay keeps the bound.
+	cmd.WaitDelay = time.Second
+	return cmd.Output()
 }
 
 // ssidLookupTimeout bounds each SSID lookup. The lookup runs inside every
-// poll, so a tool that hangs would hold up every state update. wpa_cli does
-// exactly that under the shipped unit's PrivateTmp=true: it waits for its
-// reply on a socket under /tmp, wpa_supplicant sends the reply to the host's
-// /tmp, and wpa_cli gives up only after its own 10 s timeout.
+// poll, so a tool that hangs would hold up every state update.
+//
+// wpa_cli is deliberately not used: under the shipped unit's PrivateTmp=true
+// it waits for its reply on a socket under /tmp, wpa_supplicant sends the
+// reply to the host's /tmp, and wpa_cli gives up only after its own 10 s
+// timeout. That made every poll on a wifi host take 10 s.
 const ssidLookupTimeout = 2 * time.Second
 
 // Monitor watches network state and notifies subscribers of changes.
@@ -42,6 +50,15 @@ type Monitor struct {
 	hostname     HostnameFunc
 	runCmd       CommandRunner
 	ssidTimeout  time.Duration
+
+	// runCtx is the context Start was given; SSID lookups derive from it so
+	// shutdown doesn't wait on them.
+	runCtx context.Context
+
+	// ssidWarned makes a failing SSID lookup visible once in the normal log
+	// rather than on every poll (or never, without --verbose). Atomic for the
+	// same reason as hostnameWarned.
+	ssidWarned atomic.Bool
 
 	// hostnameWarned ensures a failing hostname lookup is logged once rather
 	// than on every poll. queryState runs from both the netlink and poll
@@ -124,6 +141,8 @@ func NewMonitor(opts ...MonitorOption) *Monitor {
 
 // Start begins monitoring network state.
 func (m *Monitor) Start(ctx context.Context) error {
+	m.runCtx = ctx
+
 	// Do initial state poll
 	m.poll()
 
@@ -461,21 +480,38 @@ func (m *Monitor) detectWifiHardware() bool {
 
 // getWifiSSID attempts to get the current wifi SSID.
 //
-// iwgetid comes first: it asks the kernel directly, so it can't hang the way
-// wpa_cli can (see ssidLookupTimeout). Each lookup is bounded, so a missing
-// or wedged tool costs at most ssidTimeout per poll.
+// iw (nl80211) comes first: it is already a documented dependency, and like
+// iwgetid it asks the kernel directly, so it can't hang the way wpa_cli does
+// (see ssidLookupTimeout). iwgetid (wireless-tools) is the fallback. Each
+// lookup is bounded, so a wedged tool costs at most ssidTimeout per poll.
 func (m *Monitor) getWifiSSID(ifname string) string {
-	if ssid := m.getSSIDFromIwgetid(ifname); ssid != "" {
-		return ssid
+	var errs []string
+	for _, l := range []struct {
+		name  string
+		args  []string
+		parse func(string) string
+	}{
+		{"iw", []string{"dev", ifname, "link"}, parseIwLinkSSID},
+		{"iwgetid", []string{"-r", ifname}, strings.TrimSpace},
+	} {
+		output, err := m.lookup(l.name, l.args...)
+		if err == nil {
+			if ssid := l.parse(output); ssid != "" {
+				m.ssidWarned.Store(false)
+				return ssid
+			}
+			err = errors.New("no SSID in output")
+		}
+		errs = append(errs, fmt.Sprintf("%s: %v", l.name, err))
 	}
-	if ssid := m.getSSIDFromWpaCli(ifname); ssid != "" {
-		return ssid
+	if !m.ssidWarned.Swap(true) {
+		m.logger.Printf("can't read the wifi SSID (%s); NETWORK_WIFI_SSID will be empty", strings.Join(errs, "; "))
 	}
 	return ""
 }
 
 // lookup runs one SSID lookup command under the timeout.
-func (m *Monitor) lookup(name string, args ...string) (string, bool) {
+func (m *Monitor) lookup(name string, args ...string) (string, error) {
 	run := m.runCmd
 	if run == nil {
 		run = execRunner
@@ -484,42 +520,29 @@ func (m *Monitor) lookup(name string, args ...string) (string, bool) {
 	if timeout <= 0 {
 		timeout = ssidLookupTimeout
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	parent := m.runCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	output, err := run(ctx, name, args...)
 	if err != nil {
-		if m.verbose && ctx.Err() != nil {
-			m.logger.Printf("%s timed out after %v", name, timeout)
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("timed out after %v", timeout)
 		}
-		return "", false
+		return "", err
 	}
-	return string(output), true
+	return string(output), nil
 }
 
-// getSSIDFromWpaCli gets the SSID using wpa_cli.
-func (m *Monitor) getSSIDFromWpaCli(ifname string) string {
-	output, ok := m.lookup("wpa_cli", "-i", ifname, "status")
-	if !ok {
-		return ""
-	}
-	return parseWpaCliSSID(output)
-}
-
-// parseWpaCliSSID extracts the SSID from wpa_cli status output.
-func parseWpaCliSSID(output string) string {
+// parseIwLinkSSID extracts the SSID from `iw dev <if> link` output, which
+// reads "Not connected." when not associated.
+func parseIwLinkSSID(output string) string {
 	for _, line := range strings.Split(output, "\n") {
-		if strings.HasPrefix(line, "ssid=") {
-			return strings.TrimPrefix(line, "ssid=")
+		if ssid, ok := strings.CutPrefix(strings.TrimSpace(line), "SSID: "); ok {
+			return ssid
 		}
 	}
 	return ""
-}
-
-// getSSIDFromIwgetid gets the SSID using iwgetid.
-func (m *Monitor) getSSIDFromIwgetid(ifname string) string {
-	output, ok := m.lookup("iwgetid", "-r", ifname)
-	if !ok {
-		return ""
-	}
-	return strings.TrimSpace(output)
 }

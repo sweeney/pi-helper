@@ -448,63 +448,7 @@ func TestMonitor_State_AllFieldsPopulated(t *testing.T) {
 	if state.WifiStatus == "" {
 		t.Error("State().WifiStatus is empty")
 	}
-	// Note: WifiSSID may be empty if wpa_cli/iwgetid not available, but should be tested separately
-}
-
-func TestParseWpaCliOutput(t *testing.T) {
-	tests := []struct {
-		name   string
-		output string
-		want   string
-	}{
-		{
-			name: "typical output",
-			output: `bssid=aa:bb:cc:dd:ee:ff
-freq=2437
-ssid=MyNetwork
-id=0
-mode=station
-pairwise_cipher=CCMP
-group_cipher=CCMP
-key_mgmt=WPA2-PSK
-wpa_state=COMPLETED
-ip_address=192.168.1.100
-`,
-			want: "MyNetwork",
-		},
-		{
-			name: "ssid with spaces",
-			output: `bssid=aa:bb:cc:dd:ee:ff
-ssid=My Home Network
-wpa_state=COMPLETED
-`,
-			want: "My Home Network",
-		},
-		{
-			name:   "no ssid line",
-			output: "bssid=aa:bb:cc:dd:ee:ff\nwpa_state=COMPLETED\n",
-			want:   "",
-		},
-		{
-			name:   "empty output",
-			output: "",
-			want:   "",
-		},
-		{
-			name:   "ssid= with empty value",
-			output: "ssid=\nwpa_state=COMPLETED\n",
-			want:   "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := parseWpaCliSSID(tt.output)
-			if got != tt.want {
-				t.Errorf("parseWpaCliSSID() = %q, want %q", got, tt.want)
-			}
-		})
-	}
+	// Note: WifiSSID may be empty if iw/iwgetid are not available; see ssid_test.go
 }
 
 func TestMonitor_State_EthernetWithWifiAvailable(t *testing.T) {
