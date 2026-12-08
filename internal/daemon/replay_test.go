@@ -70,6 +70,11 @@ func TestReplay_StrandedAfterFailedRecovery(t *testing.T) {
 	d.config.WifiRecoveryMax = 10 * time.Hour
 	d.lastWifiStatus = network.WifiStatusConnected
 	ctx := context.Background()
+	// Replay on the fixture's own clock, so that how long a reconnection
+	// lasted is what it was on the Pi.
+	base := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	var at time.Time
+	d.now = func() time.Time { return at }
 
 	var (
 		transitions, attempts, failures int
@@ -79,6 +84,7 @@ func TestReplay_StrandedAfterFailedRecovery(t *testing.T) {
 		if l.Src != "pi-helper" {
 			continue
 		}
+		at = base.Add(time.Duration(l.T * float64(time.Second)))
 		if m := monitorStateLine.FindStringSubmatch(l.Msg); m != nil {
 			st := network.State{Status: m[1], Type: m[2], WifiStatus: m[3], IP: m[4]}
 			d.lastState = st

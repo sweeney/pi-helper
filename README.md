@@ -276,7 +276,9 @@ By default NetworkManager gives up reconnecting a connection after a finite numb
 
 While running, pi-helper watches connectivity. When WiFi drops, it waits a grace period (`--wifi-recovery-delay`, default 60s; set to `0` to disable) and, if still down, runs `nmcli connection up` to nudge the connection back. If WiFi recovers on its own first, the pending recovery is cancelled.
 
-**Recovery keeps trying until WiFi is back.** After each attempt, pi-helper schedules another one, doubling the wait each time (60s, 2m, 4m, 8m, then every `--wifi-recovery-max-delay`, default 10m), until the monitor reports WiFi connected. Each wait is counted from the end of the previous attempt, and an attempt can itself take up to `--wifi-recovery-timeout` (default 2m), so the real spacing is somewhat longer than that schedule. It re-arms even when `nmcli` reports success, because `connection up` returning 0 does not mean the link stayed up.
+**A reconnection has to last before it counts.** While NetworkManager has given up on the connection, the link can read as connected for a moment during association attempts. So a reconnection only ends the recovery cycle once it has lasted 30s. If WiFi drops again sooner, the cycle resumes where it was: the same attempt count, and the next attempt when it was due, or at once if that time has passed. Before this, each flicker restarted the countdown and pushed the first attempt back (see issue #7).
+
+**Recovery keeps trying until WiFi is back.** After each attempt, pi-helper schedules another one, doubling the wait each time (60s, 2m, 4m, 8m, then every `--wifi-recovery-max-delay`, default 10m), until the monitor reports WiFi connected. Each wait is counted from the end of the previous attempt, and an attempt can itself take up to `--wifi-recovery-timeout` (default 2m), so the real spacing is somewhat longer than that schedule. After a successful attempt it re-reads the monitor's live state: if WiFi is up, the cycle ends there and the env file is updated at once. If the monitor hasn't seen the link yet, a follow-up attempt stays armed as a safety net (logged as waiting for the link, not as still disconnected), because `connection up` returning 0 does not mean the link stayed up.
 
 Each attempt runs off the main loop, so state keeps being written while `nmcli` works. Within an attempt, each saved network gets an equal share of the remaining `--wifi-recovery-timeout`, and `nmcli --wait` is set from that share (at most 45s), so a slow first candidate cannot starve the rest. Before each attempt the daemon:
 
@@ -334,11 +336,12 @@ This project was written entirely by Claude (Opus 4.5) in a single session.
 |------|-------|---------|
 | `daemon/daemon_test.go` | 1718 | Daemon + wifi recovery tests |
 | `network/monitor_test.go` | 901 | Monitor tests |
-| `daemon/daemon.go` | 757 | Main daemon loop, wifi recovery |
-| `network/monitor.go` | 476 | Network state monitoring |
+| `daemon/daemon.go` | 855 | Main daemon loop, wifi recovery |
+| `network/monitor.go` | 525 | Network state monitoring |
 | `wifi/nmconnections_test.go` | 278 | NetworkManager wrapper tests |
+| `daemon/recovery_settle_test.go` | 263 | Recovery: reconnect flickers, success seen live |
+| `daemon/replay_test.go` | 228 | Replays a real outage; fixture leak guard |
 | `daemon/recovery_edges_test.go` | 224 | Recovery: stale results, no-hardware gaps, live state |
-| `daemon/replay_test.go` | 222 | Replays a real outage; fixture leak guard |
 | `daemon/recovery_cycle_test.go` | 219 | Recovery cycle edge cases |
 | `wifi/nmconnections.go` | 211 | NetworkManager (nmcli) wrappers |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
@@ -347,6 +350,7 @@ This project was written entirely by Claude (Opus 4.5) in a single session.
 | `network/netlink_linux.go` | 150 | Linux netlink implementation |
 | `network/netlink.go` | 111 | Netlink types + interface classification |
 | `envwriter/writer.go` | 94 | Atomic file writing |
+| `network/ssid_test.go` | 94 | SSID lookup order and timeout |
 | `network/netlink_test.go` | 92 | Netlink helper tests |
 | `network/state.go` | 82 | Network state types |
 | `wifi/connectionup_test.go` | 57 | nmcli wait and device-state tests |
@@ -355,7 +359,7 @@ This project was written entirely by Claude (Opus 4.5) in a single session.
 | `wifi/powersave_test.go` | 42 | Power save tests |
 | `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
 
-Totals: **2026 lines of source, 4316 of tests** (Go only).
+Totals: **2173 lines of source, 4679 of tests** (Go only).
 
 ## License
 
