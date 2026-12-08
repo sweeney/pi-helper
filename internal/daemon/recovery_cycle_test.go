@@ -18,9 +18,9 @@ var (
 )
 
 // update feeds a state update the way Run does.
+// update delivers a state update the way Run does.
 func update(ctx context.Context, d *Daemon, st network.State) <-chan time.Time {
-	d.lastState = st
-	return d.handleWifiRecovery(ctx, st)
+	return d.onStateUpdate(ctx, st)
 }
 
 func TestRecovery_InFlightUpdateKeepsDroppedLinkRecovering(t *testing.T) {

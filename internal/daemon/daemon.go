@@ -346,6 +346,10 @@ func (d *Daemon) applyState(st network.State) {
 // "disconnected" after a live "connected" would look like a fresh drop. So
 // when the live state is readable it wins: the update is only the signal that
 // something changed.
+//
+// This relies on the monitor setting its state before it notifies
+// subscribers (see Monitor.poll), so the live state is never older than a
+// queued update.
 func (d *Daemon) onStateUpdate(ctx context.Context, st network.State) <-chan time.Time {
 	if d.currentState != nil {
 		st = d.currentState()

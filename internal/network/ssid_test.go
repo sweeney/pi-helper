@@ -56,6 +56,15 @@ func TestParseIwLinkSSID(t *testing.T) {
 		{"not connected", "Not connected.\n", ""},
 		{"spaces in SSID", "Connected to 02:00:00:00:00:01 (on wlan0)\n\tSSID: my home net\n", "my home net"},
 		{"empty", "", ""},
+		// iw escapes the SSID; see unescapeIwSSID.
+		{"UTF-8", "\tSSID: Caf\\xc3\\xa9\n", "Café"},
+		{"backslash", "\tSSID: a\\x5cb\n", `a\b`},
+		{"leading space", "\tSSID: \\x20lead\n", " lead"},
+		{"trailing space", "\tSSID: trail\\x20\n", "trail "},
+		{"inner space kept", "\tSSID: a b\n", "a b"},
+		{"bad escape is literal", "\tSSID: a\\xZZ\n", `a\xZZ`},
+		{"short escape is literal", "\tSSID: a\\x4\n", `a\x4`},
+		{"CRLF", "\tSSID: example.net\r\n", "example.net"},
 	} {
 		if got := parseIwLinkSSID(tt.out); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
@@ -163,5 +172,25 @@ func TestExecRunner_HonoursTheTimeout(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Errorf("took %v; the command should be killed at the deadline", elapsed)
+	}
+}
+
+func TestParseIwgetidSSID_KeepsEdgeSpaces(t *testing.T) {
+	// iwgetid -r prints the raw SSID; only the newline is not part of it.
+	if got := parseIwgetidSSID(" lead\n"); got != " lead" {
+		t.Errorf("got %q, want %q", got, " lead")
+	}
+}
+
+func TestGetWifiSSID_NoWarningOnShutdown(t *testing.T) {
+	// A lookup cancelled by shutdown is not a broken tool.
+	f := &fakeRunner{hang: map[string]bool{"iw": true, "iwgetid": true}}
+	m, buf := newSSIDMonitor(f)
+	ctx, cancel := context.WithCancel(context.Background())
+	m.runCtx = ctx
+	cancel()
+	m.getWifiSSID("wlan0")
+	if strings.Contains(buf.String(), "can't read the wifi SSID") {
+		t.Errorf("warned on shutdown:\n%s", buf.String())
 	}
 }

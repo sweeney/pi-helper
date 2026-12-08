@@ -31,7 +31,7 @@ pi-helper writes the following variables to `/run/pi-helper.env`:
 | `NETWORK_IP` | e.g., `192.168.1.100` | IP address of primary interface |
 | `NETWORK_GATEWAY` | e.g., `192.168.1.1` | Default gateway |
 | `NETWORK_WIFI_STATUS` | `connected`, `disconnected`, `no-hardware` | Wifi-specific status |
-| `NETWORK_WIFI_SSID` | e.g., `MyNetwork` | Connected wifi network name (from `iw dev <if> link`, falling back to `iwgetid`; each lookup is cut off after 2s, and a failure is logged once) |
+| `NETWORK_WIFI_SSID` | e.g., `MyNetwork` | Connected wifi network name (from `iw dev <if> link`, unescaped to the raw bytes, falling back to `iwgetid`; each lookup is cut off after 2s, and a failure is logged once) |
 | `NETWORK_HOST` | e.g., `raspberrypi` | System hostname (empty if unset or unreadable) |
 
 Every variable is always present; a value that cannot be determined is written
@@ -335,9 +335,9 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | File | Lines | Purpose |
 |------|-------|---------|
 | `daemon/daemon_test.go` | 1718 | Daemon + wifi recovery tests |
-| `daemon/daemon.go` | 898 | Main daemon loop, wifi recovery |
+| `daemon/daemon.go` | 902 | Main daemon loop, wifi recovery |
 | `network/monitor_test.go` | 845 | Monitor tests |
-| `network/monitor.go` | 548 | Network state monitoring |
+| `network/monitor.go` | 588 | Network state monitoring |
 | `daemon/recovery_settle_test.go` | 381 | Recovery: reconnect flickers, backoff after success, stale updates |
 | `wifi/nmconnections_test.go` | 278 | NetworkManager wrapper tests |
 | `daemon/replay_test.go` | 228 | Replays a real outage; fixture leak guard |
@@ -345,9 +345,9 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | `daemon/recovery_cycle_test.go` | 219 | Recovery cycle edge cases |
 | `wifi/nmconnections.go` | 211 | NetworkManager (nmcli) wrappers |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
+| `network/ssid_test.go` | 196 | SSID lookup order, timeout, warning |
 | `daemon/run_loop_test.go` | 186 | Drives Run's recovery loop with a fake network |
 | `network/state_test.go` | 175 | State type tests |
-| `network/ssid_test.go` | 167 | SSID lookup order, timeout, warning |
 | `network/netlink_linux.go` | 150 | Linux netlink implementation |
 | `network/netlink.go` | 111 | Netlink types + interface classification |
 | `envwriter/writer.go` | 94 | Atomic file writing |
@@ -359,7 +359,7 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | `wifi/powersave_test.go` | 42 | Power save tests |
 | `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
 
-Totals: **2239 lines of source, 4814 of tests** (Go only).
+Totals: **2283 lines of source, 4843 of tests** (Go only).
 
 ## License
 

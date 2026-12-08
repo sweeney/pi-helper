@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -265,6 +266,9 @@ func (m *Monitor) poll() {
 	changed := !m.state.Equal(newState)
 	oldState := m.state
 	if changed {
+		// m.state is updated before subscribers are told, so State() is
+		// never older than an update queued for them. The daemon relies on
+		// this to drop stale updates (see Daemon.onStateUpdate).
 		m.state = newState
 	}
 	subscribers := m.subscribers
@@ -492,7 +496,7 @@ func (m *Monitor) getWifiSSID(ifname string) string {
 		parse func(string) string
 	}{
 		{"iw", []string{"dev", ifname, "link"}, parseIwLinkSSID},
-		{"iwgetid", []string{"-r", ifname}, strings.TrimSpace},
+		{"iwgetid", []string{"-r", ifname}, parseIwgetidSSID},
 	} {
 		output, err := m.lookup(l.name, l.args...)
 		if err == nil {
@@ -503,6 +507,9 @@ func (m *Monitor) getWifiSSID(ifname string) string {
 			err = errors.New("no SSID in output")
 		}
 		errs = append(errs, fmt.Sprintf("%s: %v", l.name, err))
+	}
+	if m.runCtx != nil && m.runCtx.Err() != nil {
+		return "" // shutting down: the lookups were cancelled, not broken
 	}
 	if !m.ssidWarned.Swap(true) {
 		m.logger.Printf("can't read the wifi SSID (%s); NETWORK_WIFI_SSID will be empty", strings.Join(errs, "; "))
@@ -538,11 +545,44 @@ func (m *Monitor) lookup(name string, args ...string) (string, error) {
 
 // parseIwLinkSSID extracts the SSID from `iw dev <if> link` output, which
 // reads "Not connected." when not associated.
+//
+// iw prints the SSID escaped (print_ssid_escaped in iw's util.c): in the C
+// locale every byte that isn't printable ASCII, every backslash, and a space
+// at either end becomes \xNN. Since a backslash is always escaped itself,
+// this is reversed exactly, giving the raw bytes iwgetid and NetworkManager
+// report, which rememberWifiSSID's preferred-network match depends on.
 func parseIwLinkSSID(output string) string {
 	for _, line := range strings.Split(output, "\n") {
-		if ssid, ok := strings.CutPrefix(strings.TrimSpace(line), "SSID: "); ok {
-			return ssid
+		line = strings.TrimLeft(line, " \t")
+		if ssid, ok := strings.CutPrefix(line, "SSID: "); ok {
+			return unescapeIwSSID(strings.TrimRight(ssid, "\r"))
 		}
 	}
 	return ""
+}
+
+// unescapeIwSSID turns iw's \xNN escapes back into bytes; anything else is
+// literal.
+func unescapeIwSSID(s string) string {
+	if !strings.Contains(s, `\x`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+3 < len(s) && s[i+1] == 'x' {
+			if v, err := strconv.ParseUint(s[i+2:i+4], 16, 8); err == nil {
+				b.WriteByte(byte(v))
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+// parseIwgetidSSID takes `iwgetid -r` output: the raw SSID and a newline.
+// Only the newline is removed; a space at either end is part of the SSID.
+func parseIwgetidSSID(output string) string {
+	return strings.TrimRight(output, "\r\n")
 }
