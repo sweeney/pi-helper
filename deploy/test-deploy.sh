@@ -20,6 +20,8 @@ fail() { FAILS=$((FAILS + 1)); echo "  FAIL $*"; }
 #   no-rsync         -> the Pi has no rsync
 #   ssh-flaky N      -> the first N plain ssh connections fail with 255
 #   no-start         -> the service doesn't come up after a restart
+#   leave-server     -> each failed rsync try leaves its "server end" running,
+#                       holding the .part open, as a stalled link does
 new_pi() {
   F="$WORK/$1"
   mkdir -p "$F/bin" "$F/opt" "$F/run" "$F/src"
@@ -74,6 +76,11 @@ if [ -e "$F/fail-uploads" ] && [ "\$(cat "$F/fail-uploads")" -gt 0 ]; then
   echo \$((\$(cat "$F/fail-uploads") - 1)) > "$F/fail-uploads"
   half=\$(( have + (total - have) / 2 ))
   head -c "\$half" "\$src" > "\$dest"
+  if [ -e "$F/leave-server" ]; then
+    # Detached, so it outlives this stub and holds the .part open.
+    nohup bash -c 'exec 3>>"\$1"; exec -a "rsync --server --append --partial -z . \$1" /bin/sleep 300' _ "\$dest" >/dev/null 2>&1 &
+    echo \$! >> "$F/servers"
+  fi
   echo "rsync: timeout in data send/receive" >&2
   exit 30
 fi
@@ -140,6 +147,17 @@ set +e; out=$(deploy 2>&1); rc=$?; set -e
 grep '^rsync ' "$F/calls" | awk '{print $2}' | sed 's/have=//' | awk 'NR>1 && $1<=prev {bad=1} {prev=$1} END {exit bad}' \
   && ok "each try starts from more data than the last" || fail "$(grep '^rsync ' "$F/calls")"
 grep -q "upload try 1/5 failed: rsync exit 30, resuming" <<<"$out" && ok "failed tries are reported" || fail "$out"
+
+echo "deploy: rsyncs left running by stalled tries are stopped before activating"
+new_pi leftover
+echo 2 > "$F/fail-uploads"
+touch "$F/leave-server"
+set +e; out=$(deploy 2>&1); rc=$?; set -e
+[ "$rc" = 0 ] && grep -q "=== Deployed" <<<"$out" && ok "deploys" || fail "exit $rc: $out"
+[ "$(wc -l < "$F/servers" | tr -d ' ')" = 2 ] && ok "the test left 2 server ends running" || fail "servers: $(cat "$F/servers" 2>/dev/null)"
+alive=""; while read -r p; do kill -0 "$p" 2>/dev/null && alive="$alive $p"; done < "$F/servers"
+[ -z "$alive" ] && ok "none is still running" || { fail "still running:$alive"; kill $alive 2>/dev/null || true; }
+pgrep -f "[r]sync --server.*$F/" >/dev/null && fail "a server end matching this Pi survived" || ok "nothing left holding the upload"
 
 echo "deploy: an upload that never completes activates nothing"
 new_pi gives-up

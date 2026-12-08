@@ -43,6 +43,25 @@ remote() {
   return 255
 }
 
+# reap_stale_uploads stops rsync processes on the Pi left over from earlier
+# tries of this upload. When the link stalls, the local rsync gives up but
+# its server end on the Pi can live on with the file open for writing; it
+# keeps it open after the rename, and systemd then can't exec the binary
+# ("Text file busy", status 203/EXEC). Returns non-zero if one survives.
+# The [r] keeps the pattern from matching the shell running it.
+reap_stale_uploads() {
+  local pat="[r]sync --server.*${PART}"
+  remote "u=\$(id -un)
+    pkill -u \"\$u\" -f '$pat' || true
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+      pgrep -u \"\$u\" -f '$pat' >/dev/null || exit 0
+      sleep 0.5
+    done
+    pkill -9 -u \"\$u\" -f '$pat' || true
+    sleep 1
+    ! pgrep -u \"\$u\" -f '$pat' >/dev/null"
+}
+
 sha256() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'
 }
@@ -81,6 +100,8 @@ echo "=== Uploading to $REMOTE ($(wc -c < "$BUILD_DIR/$BINARY" | tr -d ' ') byte
 uploaded=""
 for i in $(seq "$UPLOAD_TRIES"); do
   rc=0
+  # A server end left from the last try would append alongside this one.
+  [ "$i" = 1 ] || reap_stale_uploads || true
   # --partial keeps what arrived when a try fails; --append sends only the
   # rest next time. (Options are limited to what macOS's openrsync, an
   # rsync 2.6.9 work-alike, supports: no --append-verify. The SHA-256 check
@@ -112,6 +133,10 @@ if [ -z "$uploaded" ]; then
   exit 1
 fi
 echo "  v uploaded and checksum verified ($WANT_SUM)"
+if ! reap_stale_uploads; then
+  echo "  x an rsync from an earlier try is still running on $REMOTE and holds the upload open; nothing activated" >&2
+  exit 1
+fi
 remote "chmod 755 $DEPLOY_DIR/$PART && mv -f $DEPLOY_DIR/$PART $DEPLOY_DIR/$REMOTE_BIN"
 
 echo "=== Activating $REMOTE_BIN ==="
