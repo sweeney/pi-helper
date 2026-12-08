@@ -342,7 +342,7 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | `wifi/nmconnections_test.go` | 278 | NetworkManager wrapper tests |
 | `daemon/replay_test.go` | 228 | Replays a real outage; fixture leak guard |
 | `daemon/recovery_edges_test.go` | 224 | Recovery: stale results, no-hardware gaps, live state |
-| `daemon/recovery_cycle_test.go` | 219 | Recovery cycle edge cases |
+| `daemon/recovery_cycle_test.go` | 218 | Recovery cycle edge cases |
 | `wifi/nmconnections.go` | 211 | NetworkManager (nmcli) wrappers |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
 | `network/ssid_test.go` | 196 | SSID lookup order, timeout, warning |
@@ -359,7 +359,7 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | `wifi/powersave_test.go` | 42 | Power save tests |
 | `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
 
-Totals: **2283 lines of source, 4843 of tests** (Go only).
+Totals: **2283 lines of source, 4842 of tests** (Go only).
 
 ## License
 

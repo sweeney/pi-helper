@@ -18,7 +18,6 @@ var (
 )
 
 // update feeds a state update the way Run does.
-// update delivers a state update the way Run does.
 func update(ctx context.Context, d *Daemon, st network.State) <-chan time.Time {
 	return d.onStateUpdate(ctx, st)
 }
