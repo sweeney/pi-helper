@@ -237,8 +237,49 @@ func TestRecovery_SuccessNotYetVisibleKeepsASafetyNet(t *testing.T) {
 // TestRecovery_HoldSurvivesTheMonitorsLateConnected: after finishRecovery
 // sees the link live and ends the cycle, the monitor's own "connected" update
 // arrives. It must not wipe the hold, so a drop moments later still resumes
-// with the backoff the cycle had reached.
+// with the backoff from the attempt that had failed.
 func TestRecovery_HoldSurvivesTheMonitorsLateConnected(t *testing.T) {
+	ctx := context.Background()
+	live := &liveState{st: offline}
+	var calls int
+	d, clk := newSettleDaemon(t, func(context.Context) error {
+		calls++
+		if calls == 1 {
+			return errors.New("no AP")
+		}
+		live.set(wifiUp)
+		return nil
+	})
+	d.currentState = live.get
+	d.lastWifiStatus = network.WifiStatusConnected
+
+	update(ctx, d, offline)
+	for i := 0; i < 2; i++ { // one failure, then a success seen live
+		run, _ := d.beginRecovery(ctx)
+		d.finishRecovery(ctx, run())
+	}
+	clk.advance(2 * time.Second)
+	update(ctx, d, wifiUp) // the monitor's update, late
+	clk.advance(5 * time.Second)
+	live.set(offline)
+	update(ctx, d, offline)
+
+	if d.recoveryAttempts != 1 {
+		t.Errorf("attempts = %d, want 1 (the failure; the success doesn't count)", d.recoveryAttempts)
+	}
+	if got, want := d.recoveryDue.Sub(clk.t), 2*time.Minute; got != want {
+		t.Errorf("next attempt in %v, want %v (backoff after one failure)", got, want)
+	}
+}
+
+// nextIn is how long until the armed attempt.
+func nextIn(d *Daemon, clk *fakeClock) time.Duration { return d.recoveryDue.Sub(clk.t) }
+
+// TestRecovery_DropJustAfterASuccessWaitsTheFirstDelay is the reviewer's probe
+// on #10: an attempt succeeds and the link is seen live, then wifi drops 5 s
+// later. That must wait the first delay, as a fresh cycle did before the
+// settle window, not the doubled one.
+func TestRecovery_DropJustAfterASuccessWaitsTheFirstDelay(t *testing.T) {
 	ctx := context.Background()
 	live := &liveState{st: offline}
 	d, clk := newSettleDaemon(t, func(context.Context) error {
@@ -250,14 +291,91 @@ func TestRecovery_HoldSurvivesTheMonitorsLateConnected(t *testing.T) {
 
 	update(ctx, d, offline)
 	run, _ := d.beginRecovery(ctx)
-	d.finishRecovery(ctx, run()) // sees the link live: cycle ends, hold set
-	clk.advance(2 * time.Second)
-	update(ctx, d, wifiUp) // the monitor's update, late
+	d.finishRecovery(ctx, run())
 	clk.advance(5 * time.Second)
 	live.set(offline)
 	update(ctx, d, offline)
 
-	if d.recoveryAttempts != 1 {
-		t.Errorf("attempts = %d, want the held cycle's 1", d.recoveryAttempts)
+	if got := nextIn(d, clk); got != time.Minute {
+		t.Errorf("next attempt in %v, want %v", got, time.Minute)
+	}
+	if d.recoveryAttempts != 0 {
+		t.Errorf("attempts = %d, want 0", d.recoveryAttempts)
+	}
+}
+
+// TestRecovery_DropAfterAnUnseenSuccessWaitsTheFirstDelay: the success wasn't
+// visible yet, so the safety net was armed at the doubled delay; the monitor
+// then reports connected, and wifi drops 5 s later. The resumed cycle must not
+// inherit the safety net's longer wait.
+func TestRecovery_DropAfterAnUnseenSuccessWaitsTheFirstDelay(t *testing.T) {
+	ctx := context.Background()
+	live := &liveState{st: offline}
+	d, clk := newSettleDaemon(t, func(context.Context) error { return nil })
+	d.currentState = live.get
+	d.lastWifiStatus = network.WifiStatusConnected
+
+	update(ctx, d, offline)
+	run, _ := d.beginRecovery(ctx)
+	d.finishRecovery(ctx, run()) // safety net armed at 2m
+	clk.advance(3 * time.Second)
+	live.set(wifiUp)
+	update(ctx, d, wifiUp)
+	clk.advance(5 * time.Second)
+	live.set(offline)
+	update(ctx, d, offline)
+
+	if got := nextIn(d, clk); got != time.Minute {
+		t.Errorf("next attempt in %v, want %v", got, time.Minute)
+	}
+}
+
+// TestRecovery_DropDuringAnAttemptDoesNotCountIt: wifi reconnects while an
+// attempt is still running, then drops. The running attempt hasn't failed, so
+// the resumed cycle waits the first delay.
+func TestRecovery_DropDuringAnAttemptDoesNotCountIt(t *testing.T) {
+	ctx := context.Background()
+	d, clk := newSettleDaemon(t, func(context.Context) error { return nil })
+	d.lastWifiStatus = network.WifiStatusConnected
+
+	update(ctx, d, offline)
+	run, _ := d.beginRecovery(ctx) // in flight
+	update(ctx, d, wifiUp)
+	clk.advance(2 * time.Second)
+	update(ctx, d, offline)
+	d.finishRecovery(ctx, run()) // result of the earlier cycle
+
+	if got := nextIn(d, clk); got != time.Minute {
+		t.Errorf("next attempt in %v, want %v", got, time.Minute)
+	}
+}
+
+// TestOnStateUpdate_StaleQueuedUpdateLosesToLiveState: finishRecovery has
+// already applied a live "connected"; a "disconnected" still queued from
+// before must not move the env file back or count as a new drop.
+func TestOnStateUpdate_StaleQueuedUpdateLosesToLiveState(t *testing.T) {
+	ctx := context.Background()
+	live := &liveState{st: offline}
+	d, buf := newTestDaemonWithLog(time.Minute, func(context.Context) error {
+		live.set(wifiUp)
+		return nil
+	})
+	d.config.WifiRecoveryMax = 10 * time.Minute
+	d.currentState = live.get
+	defer d.stopRecoveryTimer()
+	d.lastWifiStatus = network.WifiStatusConnected
+
+	d.onStateUpdate(ctx, offline)
+	run, _ := d.beginRecovery(ctx)
+	d.finishRecovery(ctx, run()) // applies the live wifiUp
+
+	if ch := d.onStateUpdate(ctx, offline); ch != nil { // the stale queued one
+		t.Error("a stale queued update armed recovery")
+	}
+	if d.lastState.WifiStatus != network.WifiStatusConnected {
+		t.Errorf("last state went back to %q", d.lastState.WifiStatus)
+	}
+	if strings.Contains(buf.String(), "resuming recovery") {
+		t.Errorf("a stale update was taken as a drop:\n%s", buf.String())
 	}
 }

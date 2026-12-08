@@ -139,7 +139,8 @@ type Daemon struct {
 	activatingDefers  int              // attempts in a row deferred because NM was mid-activation
 	recoveryGen       int              // numbers recovery cycles; resetRecoveryCycle starts a new one
 	inFlightGen       int              // the cycle the running attempt belongs to
-	recoveryDue       time.Time        // when the armed timer fires
+	recoveryDue       time.Time        // when the armed timer fires; zero when none is armed
+	lastAttemptOK     bool             // the last attempt to finish reported success
 	held              *heldCycle       // cycle set aside by a recent reconnection
 	now               func() time.Time // time.Now; nil uses it (tests replace it)
 
@@ -219,11 +220,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if !ok {
 				return nil
 			}
-			d.logStateTransition(state)
-			d.lastState = state
-			d.rememberWifiSSID(state)
-			d.writeState(state)
-			recoveryCh = d.handleWifiRecovery(ctx, state)
+			recoveryCh = d.onStateUpdate(ctx, state)
 
 		case <-timerCh:
 			recoveryCh = nil
@@ -329,6 +326,34 @@ func (d *Daemon) orderCandidatesFor(ctx context.Context, conns []string, preferS
 	return conns
 }
 
+// applyState publishes a state: logs the transition, records it, and writes
+// the env file. A state equal to the last one is a no-op.
+func (d *Daemon) applyState(st network.State) {
+	if st.Equal(d.lastState) {
+		return
+	}
+	d.logStateTransition(st)
+	d.lastState = st
+	d.rememberWifiSSID(st)
+	d.writeState(st)
+}
+
+// onStateUpdate handles an update from the monitor's channel.
+//
+// beginRecovery and finishRecovery read the monitor's live state ahead of the
+// channel, so an update still queued there can be older than what has already
+// been applied. Applying it would move the env file backwards, and a stale
+// "disconnected" after a live "connected" would look like a fresh drop. So
+// when the live state is readable it wins: the update is only the signal that
+// something changed.
+func (d *Daemon) onStateUpdate(ctx context.Context, st network.State) <-chan time.Time {
+	if d.currentState != nil {
+		st = d.currentState()
+	}
+	d.applyState(st)
+	return d.handleWifiRecovery(ctx, st)
+}
+
 // logStateTransition logs the state change with before/after details.
 func (d *Daemon) logStateTransition(newState network.State) {
 	old := d.lastState
@@ -400,13 +425,10 @@ func (d *Daemon) handleWifiRecovery(ctx context.Context, state network.State) <-
 		// must not wipe it.
 		held := d.held
 		if d.wifiRecoveryTimer != nil || d.recoveryAttempts > 0 {
-			held = &heldCycle{attempts: d.recoveryAttempts, until: d.clock().Add(reconnectSettle)}
-			if d.wifiRecoveryTimer != nil {
-				held.due = d.recoveryDue
-			}
+			held = &heldCycle{attempts: d.failedAttempts(), due: d.recoveryDue, until: d.clock().Add(reconnectSettle)}
 		}
 		if d.wifiRecoveryTimer != nil {
-			d.logger.Printf("wifi: reconnected, cancelled recovery timer")
+			d.logger.Printf("wifi: reconnected, holding recovery for %v in case it drops again", reconnectSettle)
 			d.stopRecoveryTimer()
 		}
 		if d.recoveryAttempts > 0 {
@@ -477,7 +499,21 @@ func (d *Daemon) resetRecoveryCycle() {
 	d.recoveryAfterDrop = false
 	d.recoveryParked = false
 	d.activatingDefers = 0
+	d.lastAttemptOK = false
 	d.held = nil
+}
+
+// failedAttempts is how many of this cycle's attempts are known to have
+// failed: an attempt still running, or one that reported success, doesn't
+// count. A cycle resumed after a brief reconnection backs off from this, so a
+// drop just after a successful attempt waits the first delay again, as a
+// fresh cycle would, not a doubled one.
+func (d *Daemon) failedAttempts() int {
+	n := d.recoveryAttempts
+	if (d.recoveryInFlight || d.lastAttemptOK) && n > 0 {
+		n--
+	}
+	return n
 }
 
 func (d *Daemon) clock() time.Time {
@@ -498,15 +534,17 @@ func (d *Daemon) takeHeld() *heldCycle {
 	return held
 }
 
-// resumeRecovery continues a cycle that a brief reconnection interrupted: same
-// attempt count, and the next attempt when it was due (at once if that has
-// passed). A cycle that had no attempt armed gets the usual delay for its
-// attempt count.
+// resumeRecovery continues a cycle that a brief reconnection interrupted. It
+// keeps the attempt count, and the next attempt comes at the sooner of: when
+// it was due (at once if that has passed), and the usual delay after the
+// attempts that actually failed. The second covers a cycle whose last attempt
+// succeeded: its follow-up timer was armed at the doubled delay, but a fresh
+// cycle would have waited only the first one.
 func (d *Daemon) resumeRecovery(held *heldCycle) <-chan time.Time {
 	d.recoveryAttempts = held.attempts
-	delay := d.recoveryDelay()
+	delay := d.recoveryDelayAfter(held.attempts)
 	if !held.due.IsZero() {
-		delay = max(held.due.Sub(d.clock()), 0)
+		delay = min(delay, max(held.due.Sub(d.clock()), 0))
 	}
 	d.logger.Printf("wifi: disconnected again within %v of reconnecting, resuming recovery: next attempt in %v", reconnectSettle, delay.Round(time.Second))
 	return d.armRecoveryIn(delay)
@@ -515,9 +553,14 @@ func (d *Daemon) resumeRecovery(held *heldCycle) <-chan time.Time {
 // recoveryDelay is the wait before the next attempt: WifiRecoveryDelay for
 // the first, doubling per failed attempt up to WifiRecoveryMax.
 func (d *Daemon) recoveryDelay() time.Duration {
+	return d.recoveryDelayAfter(d.recoveryAttempts)
+}
+
+// recoveryDelayAfter is the wait before the next attempt once n have failed.
+func (d *Daemon) recoveryDelayAfter(n int) time.Duration {
 	delay := d.config.WifiRecoveryDelay
 	limit := max(d.config.WifiRecoveryMax, delay)
-	for i := 0; i < d.recoveryAttempts && delay < limit; i++ {
+	for i := 0; i < n && delay < limit; i++ {
 		delay *= 2
 	}
 	if delay > limit {
@@ -559,6 +602,7 @@ func (d *Daemon) wantsRecovery() bool {
 // the next timer channel if no attempt should run.
 func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-chan time.Time) {
 	d.wifiRecoveryTimer = nil
+	d.recoveryDue = time.Time{}
 
 	// Never nudge a link that is already up: "connection up" on an active
 	// connection re-activates it, dropping it briefly. Nor idle wifi once
@@ -568,12 +612,7 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 	// same policy as any update.
 	if d.currentState != nil {
 		if now := d.currentState(); !now.Equal(d.lastState) || now.WifiStatus != network.WifiStatusDisconnected {
-			if !now.Equal(d.lastState) {
-				d.logStateTransition(now)
-				d.lastState = now
-				d.rememberWifiSSID(now)
-				d.writeState(now)
-			}
+			d.applyState(now)
 			gen := d.recoveryGen
 			next := d.handleWifiRecovery(ctx, now)
 			if !d.wantsRecovery() {
@@ -600,6 +639,7 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 
 	d.recoveryAttempts++
 	d.recoveryInFlight = true
+	d.lastAttemptOK = false
 	d.inFlightGen = d.recoveryGen
 
 	recoveryFn := d.config.RecoveryFunc
@@ -640,13 +680,19 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 	}, nil
 }
 
-// finishRecovery is called on the main goroutine with an attempt's result. It
-// arms the next attempt unless wifi has come back or the daemon is stopping,
-// and returns the channel for it, or nil.
+// finishRecovery is called on the main goroutine with an attempt's result, and
+// returns the channel for the next attempt, or nil. After an attempt of the
+// current cycle:
 //
-// The next attempt is armed even when nmcli reports success: "connection up"
-// returning 0 does not guarantee the link stays up long enough for the monitor
-// to see it. If it does come up, the connected state update cancels the timer.
+//   - success, and the monitor's live state already shows wifi up: that state
+//     is published and ends the cycle (subject to the settle window);
+//   - success, but the monitor hasn't seen the link yet: a follow-up attempt
+//     is armed as a safety net and logged as waiting for the link, because
+//     "connection up" returning 0 does not guarantee the link stays up. The
+//     connected update, when it comes, cancels it;
+//   - failure: the next attempt is armed with backoff.
+//
+// Nothing is armed once wifi is no longer wanted or the daemon is stopping.
 func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time {
 	d.recoveryInFlight = false
 	succeeded := false
@@ -676,6 +722,7 @@ func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time
 		d.activatingDefers = 0
 		d.logger.Printf("wifi: recovery succeeded")
 		succeeded = true
+		d.lastAttemptOK = true
 	}
 
 	if ctx.Err() != nil {
@@ -692,12 +739,7 @@ func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time
 		// its update hasn't reached the main loop yet: act on it now, so the
 		// env file catches up and no follow-up attempt is armed.
 		if now := d.currentState(); now.WifiStatus == network.WifiStatusConnected {
-			if !now.Equal(d.lastState) {
-				d.logStateTransition(now)
-				d.lastState = now
-				d.rememberWifiSSID(now)
-				d.writeState(now)
-			}
+			d.applyState(now)
 			return d.handleWifiRecovery(ctx, now)
 		}
 	}
@@ -745,6 +787,7 @@ func (d *Daemon) stopRecoveryTimer() {
 		d.wifiRecoveryTimer.Stop()
 		d.wifiRecoveryTimer = nil
 	}
+	d.recoveryDue = time.Time{}
 }
 
 // applyWifiConfig disables power save and ensures infinite autoconnect retries
