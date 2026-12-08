@@ -31,7 +31,7 @@ pi-helper writes the following variables to `/run/pi-helper.env`:
 | `NETWORK_IP` | e.g., `192.168.1.100` | IP address of primary interface |
 | `NETWORK_GATEWAY` | e.g., `192.168.1.1` | Default gateway |
 | `NETWORK_WIFI_STATUS` | `connected`, `disconnected`, `no-hardware` | Wifi-specific status |
-| `NETWORK_WIFI_SSID` | e.g., `MyNetwork` | Connected wifi network name |
+| `NETWORK_WIFI_SSID` | e.g., `MyNetwork` | Connected wifi network name (from `iwgetid`, falling back to `wpa_cli`; each lookup is cut off after 2s) |
 | `NETWORK_HOST` | e.g., `raspberrypi` | System hostname (empty if unset or unreadable) |
 
 Every variable is always present; a value that cannot be determined is written

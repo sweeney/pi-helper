@@ -18,6 +18,21 @@ type HostnameFunc func() (string, error)
 // has been set (e.g. before DHCP or systemd-hostnamed has run).
 const hostnameNone = "(none)"
 
+// CommandRunner runs an external command and returns its standard output.
+// It must give up when ctx is done.
+type CommandRunner func(ctx context.Context, name string, args ...string) ([]byte, error)
+
+func execRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return exec.CommandContext(ctx, name, args...).Output()
+}
+
+// ssidLookupTimeout bounds each SSID lookup. The lookup runs inside every
+// poll, so a tool that hangs would hold up every state update. wpa_cli does
+// exactly that under the shipped unit's PrivateTmp=true: it waits for its
+// reply on a socket under /tmp, wpa_supplicant sends the reply to the host's
+// /tmp, and wpa_cli gives up only after its own 10 s timeout.
+const ssidLookupTimeout = 2 * time.Second
+
 // Monitor watches network state and notifies subscribers of changes.
 type Monitor struct {
 	provider     NetlinkProvider
@@ -25,6 +40,8 @@ type Monitor struct {
 	verbose      bool
 	logger       *log.Logger
 	hostname     HostnameFunc
+	runCmd       CommandRunner
+	ssidTimeout  time.Duration
 
 	// hostnameWarned ensures a failing hostname lookup is logged once rather
 	// than on every poll. queryState runs from both the netlink and poll
@@ -70,6 +87,14 @@ func WithHostnameFunc(f HostnameFunc) MonitorOption {
 	}
 }
 
+// WithCommandRunner sets how external commands (the SSID lookups) are run
+// (for testing).
+func WithCommandRunner(r CommandRunner) MonitorOption {
+	return func(m *Monitor) {
+		m.runCmd = r
+	}
+}
+
 // WithLogger sets a custom logger.
 func WithLogger(l *log.Logger) MonitorOption {
 	return func(m *Monitor) {
@@ -86,6 +111,8 @@ func NewMonitor(opts ...MonitorOption) *Monitor {
 		done:         make(chan struct{}),
 		logger:       log.New(os.Stderr, "[network] ", log.LstdFlags),
 		hostname:     os.Hostname,
+		runCmd:       execRunner,
+		ssidTimeout:  ssidLookupTimeout,
 	}
 
 	for _, opt := range opts {
@@ -433,26 +460,49 @@ func (m *Monitor) detectWifiHardware() bool {
 }
 
 // getWifiSSID attempts to get the current wifi SSID.
+//
+// iwgetid comes first: it asks the kernel directly, so it can't hang the way
+// wpa_cli can (see ssidLookupTimeout). Each lookup is bounded, so a missing
+// or wedged tool costs at most ssidTimeout per poll.
 func (m *Monitor) getWifiSSID(ifname string) string {
-	// Try wpa_cli first (most reliable on Raspberry Pi)
-	if ssid := m.getSSIDFromWpaCli(ifname); ssid != "" {
+	if ssid := m.getSSIDFromIwgetid(ifname); ssid != "" {
 		return ssid
 	}
-	// Fall back to iwgetid if available
-	if ssid := m.getSSIDFromIwgetid(ifname); ssid != "" {
+	if ssid := m.getSSIDFromWpaCli(ifname); ssid != "" {
 		return ssid
 	}
 	return ""
 }
 
+// lookup runs one SSID lookup command under the timeout.
+func (m *Monitor) lookup(name string, args ...string) (string, bool) {
+	run := m.runCmd
+	if run == nil {
+		run = execRunner
+	}
+	timeout := m.ssidTimeout
+	if timeout <= 0 {
+		timeout = ssidLookupTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	output, err := run(ctx, name, args...)
+	if err != nil {
+		if m.verbose && ctx.Err() != nil {
+			m.logger.Printf("%s timed out after %v", name, timeout)
+		}
+		return "", false
+	}
+	return string(output), true
+}
+
 // getSSIDFromWpaCli gets the SSID using wpa_cli.
 func (m *Monitor) getSSIDFromWpaCli(ifname string) string {
-	cmd := exec.Command("wpa_cli", "-i", ifname, "status")
-	output, err := cmd.Output()
-	if err != nil {
+	output, ok := m.lookup("wpa_cli", "-i", ifname, "status")
+	if !ok {
 		return ""
 	}
-	return parseWpaCliSSID(string(output))
+	return parseWpaCliSSID(output)
 }
 
 // parseWpaCliSSID extracts the SSID from wpa_cli status output.
@@ -467,10 +517,9 @@ func parseWpaCliSSID(output string) string {
 
 // getSSIDFromIwgetid gets the SSID using iwgetid.
 func (m *Monitor) getSSIDFromIwgetid(ifname string) string {
-	cmd := exec.Command("iwgetid", "-r", ifname)
-	output, err := cmd.Output()
-	if err != nil {
+	output, ok := m.lookup("iwgetid", "-r", ifname)
+	if !ok {
 		return ""
 	}
-	return strings.TrimSpace(string(output))
+	return strings.TrimSpace(output)
 }
