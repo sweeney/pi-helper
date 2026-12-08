@@ -45,6 +45,7 @@ C="${1:-}"
 echo "@@boot"; cat /proc/sys/kernel/random/boot_id
 echo "@@uptime"; cut -d' ' -f1 /proc/uptime
 echo "@@wireless"; tail -n +3 /proc/net/wireless
+echo "@@station"; PATH="$PATH:/usr/sbin:/sbin" iw dev wlan0 station dump 2>&1
 echo "@@stats"
 for f in rx_packets rx_errors rx_dropped tx_packets tx_errors tx_dropped; do
   printf '%s=%s\n' "$f" "$(cat /sys/class/net/wlan0/statistics/$f 2>/dev/null)"
@@ -114,6 +115,48 @@ def parse_wireless(body):
             except (IndexError, ValueError):
                 return {"raw": line}
     return None
+
+
+# STATION_PROBE is what a stall probe asks for: a few hundred bytes, so it
+# still gets through when bulk TCP doesn't. "tx failed" counts frames the Pi
+# gave up on after every retry (the AP never ACKed them), and the bitrates
+# show the Pi's rate control backing off: the Pi's own view of uplink loss.
+STATION_PROBE = ("tail -n1 /proc/net/wireless; "
+                 "PATH=\"$PATH:/usr/sbin:/sbin\" iw dev wlan0 station dump 2>/dev/null"
+                 " | grep -E 'tx (failed|retries|packets)|rx (packets|drop)|beacon loss|bitrate|signal:'")
+
+_STATION_INTS = {
+    "tx failed": "tx_failed", "tx retries": "tx_retries", "tx packets": "tx_packets",
+    "rx packets": "rx_packets", "rx drop misc": "rx_drop_misc", "beacon loss": "beacon_loss",
+}
+
+
+def parse_station(body):
+    """`iw dev wlan0 station dump` -> counters, signal and bitrates, or None.
+
+    Fields vary by driver (brcmfmac reports no tx retries), so only what is
+    present is returned."""
+    out = {}
+    for line in body.splitlines():
+        if ":" not in line:
+            continue
+        k, v = (x.strip() for x in line.split(":", 1))
+        if k in _STATION_INTS:
+            try:
+                out[_STATION_INTS[k]] = int(v.split()[0])
+            except (IndexError, ValueError):
+                pass
+        elif k == "signal":
+            try:
+                out["signal_dbm"] = int(v.split()[0])
+            except (IndexError, ValueError):
+                pass
+        elif k in ("tx bitrate", "rx bitrate"):
+            try:
+                out[k.replace(" ", "_") + "_mbps"] = float(v.split()[0])
+            except (IndexError, ValueError):
+                pass
+    return out or None
 
 
 def parse_kv(body, sep="="):
@@ -453,6 +496,7 @@ def poll(host, ctl_dir, emit, write=True):
         snap["boot"] = boot
         snap["uptime_s"] = parse_uptime(s.get("uptime", ""))
         snap["wireless"] = parse_wireless(s.get("wireless", ""))
+        snap["station"] = parse_station(s.get("station", ""))
         snap["stats"] = {k: int(v) for k, v in parse_kv(s.get("stats", "")).items() if v.isdigit()}
         snap["nm"] = parse_kv(s.get("nmdev", ""), ":")
         scan = parse_scan(s.get("scan", ""))
@@ -495,11 +539,15 @@ def poll(host, ctl_dir, emit, write=True):
             snap["banner_s"] = ssh_banner(host.addr)
             # A few hundred bytes back: still gets through a bulk stall, and
             # gives the radio's retry-drop counter exactly when it matters.
-            snap["probe_tiny"] = ssh_probe(host.target, "tail -n1 /proc/net/wireless", trace=True)
+            snap["probe_tiny"] = ssh_probe(host.target, STATION_PROBE, trace=True)
             if snap["probe_tiny"].get("ok"):
-                w = parse_wireless(snap["probe_tiny"].pop("stdout", ""))
+                tiny = snap["probe_tiny"].pop("stdout", "")
+                w = parse_wireless(tiny)
                 if w:
                     snap["wireless"] = w
+                st = parse_station(tiny)
+                if st:
+                    snap["station"] = st
             snap["probe_down64k"] = ssh_probe(host.target, "head -c 65536 /dev/zero", expect_bytes=65536)
         if events and events[0][0]["kind"] == "unreachable":
             events[0][0]["ping_burst_ms"] = burst

@@ -179,7 +179,7 @@ has "nmcli --wait 45 connection up uuid $UUID" && ok "profile activated by UUID"
 grep -q "sh $UUID" "$F/cmd-pi-helper-ap-revert" && grep -q "sh $UUID" "$F/cmd-pi-helper-ap-guard" \
   && ok "revert and guard get the UUID, not the name" || fail "$(cat "$F/cmd-pi-helper-ap-revert" "$F/cmd-pi-helper-ap-guard")"
 grep -q "profile 'netplan-wlan0-example:net'" <<<"$out" && ok "name shown unescaped in messages" || fail "$out"
-grep "^nmcli .*connection modify" "$F/calls" | grep -qv -- "--temporary" && fail "a non-temporary modify ran" || ok "never modifies the saved profile"
+grep "^nmcli .*connection modify" "$F/calls" | grep -v -- "--temporary" >/dev/null && fail "a non-temporary modify ran" || ok "never modifies the saved profile"
 r=$(grep -n 'pi-helper-ap-revert' "$F/calls" | head -1 | cut -d: -f1 || true)
 g=$(grep -n 'pi-helper-ap-guard' "$F/calls" | head -1 | cut -d: -f1 || true)
 p=$(grep -n 'pi-helper-ap-pin-' "$F/calls" | head -1 | cut -d: -f1 || true)

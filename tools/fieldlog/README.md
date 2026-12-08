@@ -5,7 +5,8 @@ your own machine and reach the Pis over SSH; nothing on a Pi is changed.
 
 | Tool | What it does |
 |---|---|
-| `fieldlog.py` | The collector. Polls each Pi every `--interval` seconds (default 30) and appends `snapshots.jsonl` (reachability, link level, BSSID, scan list, counters, pi-helper env), `journal.jsonl` (every journal entry since the last poll) and `events.jsonl` (wifi events derived from them). Notable events are also printed, one line each. |
+| `fieldlog.py` | The collector. Polls each Pi every `--interval` seconds (default 30) and appends `snapshots.jsonl` (reachability, link level, BSSID, scan list, counters, the radio's station counters from `iw station dump`, pi-helper env), `journal.jsonl` (every journal entry since the last poll) and `events.jsonl` (wifi events derived from them). Notable events are also printed, one line each. |
+| `radiolog.sh` | Runs a small logger on the Pi itself: one line every 2 s with the radio's counters (`tx failed`, packets, bytes, rates, signal), association, TCP retransmits, and a small and a full-size ping to the gateway. It keeps recording while SSH from outside can't get through, so a stall can be timed to the second. `start`, `stop`, `status`, `fetch` (resumes; analyse on the Pi if bulk copies keep stalling), `--check` takes one sample and changes nothing. It stops itself after `--hours` (default 24) or `--max-mb` (default 50); nothing survives a reboot. |
 | `summarize.py` | Markdown summary of the last `--minutes` (default 60) per host: disconnects by reason and BSSID, WRONG_KEY / no-secrets counts, pi-helper and watchdog actions, retry-drop rate, and wifi-down spans. |
 | `apcount.py` | Per-AP handshake health (associations, reason 15/34 disconnects, lost msg 4s) for a time window, for before/after comparisons of an AP change. |
 | `scrub.py` | Turns a raw `journal.jsonl` into a fixture safe for this public repo (see below). |

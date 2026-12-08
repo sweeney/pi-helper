@@ -19,6 +19,35 @@ def entry(msg, ident="wpa_supplicant", us=1767225600267954):
             "__MONOTONIC_TIMESTAMP": "1", "_BOOT_ID": "b1", "__CURSOR": f"s=x;i={us};b=b1"}
 
 
+
+# `iw dev wlan0 station dump` as brcmfmac (Pi Zero W) prints it, trimmed.
+STATION_DUMP = """Station 02:00:00:00:00:01 (on wlan0)
+	inactive time:	0 ms
+	rx bytes:	123456
+	rx packets:	2345
+	tx packets:	3456
+	tx failed:	32642
+	signal:  	-68 dBm
+	tx bitrate:	19.5 MBit/s
+	rx bitrate:	72.2 MBit/s MCS 7 short GI
+"""
+STATION_TAIL = "\n".join(l for l in STATION_DUMP.splitlines() if "failed" in l or "bitrate" in l or "signal" in l)
+
+
+class TestParseStation(unittest.TestCase):
+    def test_brcmfmac_fields(self):
+        st = fieldlog.parse_station(STATION_DUMP)
+        self.assertEqual(st, {"rx_packets": 2345, "tx_packets": 3456, "tx_failed": 32642,
+                              "signal_dbm": -68, "tx_bitrate_mbps": 19.5, "rx_bitrate_mbps": 72.2})
+
+    def test_full_driver_fields(self):
+        st = fieldlog.parse_station("\ttx retries:\t17\n\trx drop misc:\t4\n\tbeacon loss:\t2\n")
+        self.assertEqual(st, {"tx_retries": 17, "rx_drop_misc": 4, "beacon_loss": 2})
+
+    def test_not_connected_or_missing_iw(self):
+        self.assertIsNone(fieldlog.parse_station(""))
+        self.assertIsNone(fieldlog.parse_station("bash: iw: command not found"))
+
 class ParseTests(unittest.TestCase):
     def test_sections(self):
         s = fieldlog.split_sections("@@boot\nabc\n@@uptime\n12.5 \n@@journal\n")
@@ -284,8 +313,9 @@ class PollTests(unittest.TestCase):
 
         def fake_run(argv, **_k):
             calls.append(argv)
-            if argv[0] == "ssh" and argv[-1] == "tail -n1 /proc/net/wireless":
-                return R(0, line.encode() if not _k.get("text") else line)
+            if argv[0] == "ssh" and argv[-1] == fieldlog.STATION_PROBE:
+                out = line + "\n" + STATION_TAIL
+                return R(0, out.encode() if not _k.get("text") else out)
             return R(255, "", "Timeout, server t not responding.")
         fieldlog.subprocess.run = fake_run
         h = fieldlog.Host("t", "t", self.tmp)
@@ -298,6 +328,8 @@ class PollTests(unittest.TestCase):
         self.assertFalse(snap["ssh_ok"])
         self.assertEqual(snap["wireless"]["retry"], 6252)
         self.assertNotIn("stdout", snap["probe_tiny"])
+        self.assertEqual(snap["station"]["tx_failed"], 32642)
+        self.assertEqual(snap["station"]["tx_bitrate_mbps"], 19.5)
         for argv in calls:
             if argv[0] == "ssh":
                 self.assertEqual(argv[argv.index("t") - 1], "--")
