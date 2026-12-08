@@ -172,12 +172,34 @@ func connectionUpWait(ctx context.Context, now time.Time) time.Duration {
 // NMConnectionUp activates a connection, the nudge that recovers a wifi link
 // NetworkManager has given up on.
 func NMConnectionUp(ctx context.Context, connName string) error {
-	wait := strconv.Itoa(int(connectionUpWait(ctx, time.Now()).Seconds()))
-	out, err := exec.CommandContext(ctx, "nmcli", "--wait", wait, "connection", "up", connName).CombinedOutput()
+	return connectionUp(ctx, connName, "")
+}
+
+// NMConnectionUpAP activates a connection on one access point, given by its
+// BSSID ("nmcli connection up NAME ap BSSID"). This applies to this activation
+// only: the saved connection is not changed, so later reconnections may roam
+// as usual.
+func NMConnectionUpAP(ctx context.Context, connName, bssid string) error {
+	return connectionUp(ctx, connName, bssid)
+}
+
+func connectionUp(ctx context.Context, connName, bssid string) error {
+	args := connectionUpArgs(connName, bssid, connectionUpWait(ctx, time.Now()))
+	out, err := exec.CommandContext(ctx, "nmcli", args...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("nmcli connection up %q: %w: %s", connName, err, out)
+		return fmt.Errorf("nmcli %s: %w: %s", strings.Join(args[2:], " "), err, out)
 	}
 	return nil
+}
+
+// connectionUpArgs builds nmcli's arguments. "id" makes sure a connection
+// named like a keyword (or a UUID) is taken as a name.
+func connectionUpArgs(connName, bssid string, wait time.Duration) []string {
+	args := []string{"--wait", strconv.Itoa(int(wait.Seconds())), "connection", "up", "id", connName}
+	if bssid != "" {
+		args = append(args, "ap", bssid)
+	}
+	return args
 }
 
 // NMWifiDeviceState returns NetworkManager's numeric state for the first

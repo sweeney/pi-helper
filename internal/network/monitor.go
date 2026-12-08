@@ -383,7 +383,7 @@ func (m *Monitor) queryState() State {
 	if isWifiInterface(primaryLink.Name) {
 		state.Type = TypeWifi
 		state.WifiStatus = WifiStatusConnected
-		state.WifiSSID = m.getWifiSSID(primaryLink.Name)
+		state.WifiSSID, state.WifiBSSID = m.getWifiLink(primaryLink.Name)
 	} else if isEthernetInterface(primaryLink.Name) {
 		state.Type = TypeEthernet
 	}
@@ -399,7 +399,7 @@ func (m *Monitor) queryState() State {
 					wifiAddrs, err := m.provider.Addrs(link.Index)
 					if err == nil && len(wifiAddrs) > 0 {
 						state.WifiStatus = WifiStatusConnected
-						state.WifiSSID = m.getWifiSSID(link.Name)
+						state.WifiSSID, state.WifiBSSID = m.getWifiLink(link.Name)
 					} else {
 						state.WifiStatus = WifiStatusDisconnected
 					}
@@ -483,38 +483,46 @@ func (m *Monitor) detectWifiHardware() bool {
 }
 
 // getWifiSSID attempts to get the current wifi SSID.
+func (m *Monitor) getWifiSSID(ifname string) string {
+	ssid, _ := m.getWifiLink(ifname)
+	return ssid
+}
+
+// getWifiLink attempts to get the current wifi SSID, and the BSSID (the
+// access point's MAC) when the tool reports it.
 //
 // iw (nl80211) comes first: it is already a documented dependency, and like
 // iwgetid it asks the kernel directly, so it can't hang the way wpa_cli does
-// (see ssidLookupTimeout). iwgetid (wireless-tools) is the fallback. Each
-// lookup is bounded, so a wedged tool costs at most ssidTimeout per poll.
-func (m *Monitor) getWifiSSID(ifname string) string {
+// (see ssidLookupTimeout). It also gives the BSSID. iwgetid (wireless-tools)
+// is the fallback, SSID only. Each lookup is bounded, so a wedged tool costs
+// at most ssidTimeout per poll.
+func (m *Monitor) getWifiLink(ifname string) (ssid, bssid string) {
 	var errs []string
 	for _, l := range []struct {
 		name  string
 		args  []string
-		parse func(string) string
+		parse func(string) (string, string)
 	}{
-		{"iw", []string{"dev", ifname, "link"}, parseIwLinkSSID},
-		{"iwgetid", []string{"-r", ifname}, parseIwgetidSSID},
+		{"iw", []string{"dev", ifname, "link"}, parseIwLink},
+		{"iwgetid", []string{"-r", ifname}, func(out string) (string, string) { return parseIwgetidSSID(out), "" }},
 	} {
 		output, err := m.lookup(l.name, l.args...)
 		if err == nil {
-			if ssid := l.parse(output); ssid != "" {
+			if ssid, bssid := l.parse(output); ssid != "" {
 				m.ssidWarned.Store(false)
-				return ssid
+				return ssid, bssid
 			}
 			err = errors.New("no SSID in output")
 		}
 		errs = append(errs, fmt.Sprintf("%s: %v", l.name, err))
 	}
 	if m.runCtx != nil && m.runCtx.Err() != nil {
-		return "" // shutting down: the lookups were cancelled, not broken
+		return "", "" // shutting down: the lookups were cancelled, not broken
 	}
 	if !m.ssidWarned.Swap(true) {
 		m.logger.Printf("can't read the wifi SSID (%s); NETWORK_WIFI_SSID will be empty", strings.Join(errs, "; "))
 	}
-	return ""
+	return "", ""
 }
 
 // lookup runs one SSID lookup command under the timeout.
@@ -552,13 +560,43 @@ func (m *Monitor) lookup(name string, args ...string) (string, error) {
 // this is reversed exactly, giving the raw bytes iwgetid and NetworkManager
 // report, which rememberWifiSSID's preferred-network match depends on.
 func parseIwLinkSSID(output string) string {
+	ssid, _ := parseIwLink(output)
+	return ssid
+}
+
+// parseIwLink extracts the SSID and the BSSID from `iw dev <if> link`, whose
+// first line is "Connected to <bssid> (on <if>)" when associated. The BSSID
+// is returned lower case, as NetworkManager and wpa_supplicant print it.
+func parseIwLink(output string) (ssid, bssid string) {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimLeft(line, " \t")
-		if ssid, ok := strings.CutPrefix(line, "SSID: "); ok {
-			return unescapeIwSSID(strings.TrimRight(ssid, "\r"))
+		if rest, ok := strings.CutPrefix(line, "Connected to "); ok {
+			if f := strings.Fields(rest); len(f) > 0 && isMAC(f[0]) {
+				bssid = strings.ToLower(f[0])
+			}
+		}
+		if s, ok := strings.CutPrefix(line, "SSID: "); ok {
+			ssid = unescapeIwSSID(strings.TrimRight(s, "\r"))
 		}
 	}
-	return ""
+	if ssid == "" {
+		bssid = ""
+	}
+	return ssid, bssid
+}
+
+// isMAC reports whether s is a MAC address: six colon-separated hex pairs.
+func isMAC(s string) bool {
+	parts := strings.Split(s, ":")
+	if len(parts) != 6 {
+		return false
+	}
+	for _, p := range parts {
+		if len(p) != 2 || strings.Trim(p, "0123456789abcdefABCDEF") != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // unescapeIwSSID turns iw's \xNN escapes back into bytes; anything else is

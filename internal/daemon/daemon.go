@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -36,6 +37,9 @@ type NMFuncs struct {
 	SetRetries         func(ctx context.Context, connName string, retries int) error
 	ConnectionSSID     func(ctx context.Context, connName string) (string, error)
 	ConnectionUp       func(ctx context.Context, connName string) error
+	// ConnectionUpAP activates a connection on one access point (BSSID),
+	// for this activation only. Nil skips aiming at a known-good AP.
+	ConnectionUpAP func(ctx context.Context, connName, bssid string) error
 	// WifiDeviceState returns NM's numeric state for the wifi device (e.g.
 	// 50 = configuring). Nil skips the "NM is mid-activation" check.
 	WifiDeviceState func(ctx context.Context) (int, error)
@@ -71,6 +75,15 @@ const maxActivatingDeferrals = 2
 // flicker restarted the cycle and pushed the next attempt back by a full
 // delay.
 const reconnectSettle = 30 * time.Second
+
+// stableBSSIDAfter is how long the Pi must stay on one access point before
+// recovery treats it as known to work. A roam that never completes, or one to
+// an AP that drops the Pi again within seconds, shouldn't replace it.
+const stableBSSIDAfter = 2 * time.Minute
+
+// addressPollInterval is how often an attempt checks on an activation that
+// has associated and is waiting for an address.
+var addressPollInterval = 2 * time.Second
 
 // heldCycle is a recovery cycle set aside by a reconnection that may not last.
 type heldCycle struct {
@@ -142,6 +155,11 @@ type Daemon struct {
 	recoveryDue       time.Time        // when the armed timer fires; zero when none is armed
 	lastAttemptOK     bool             // the last attempt to finish reported success
 	held              *heldCycle       // cycle set aside by a recent reconnection
+	curBSSID          string           // the AP the Pi is on now ("" when not associated or unknown)
+	curBSSIDSince     time.Time        // when it got there
+	curBSSIDSSID      string           // the network curBSSID belongs to
+	goodBSSID         string           // the last AP it stayed on for stableBSSIDAfter
+	goodBSSIDSSID     string           // the network goodBSSID belongs to
 	now               func() time.Time // time.Now; nil uses it (tests replace it)
 
 	// currentState reads the monitor's latest state directly. The monitor
@@ -246,12 +264,33 @@ func (d *Daemon) Run(ctx context.Context) error {
 // state. Candidates are tried in turn so a Pi with several saved networks
 // recovers onto whichever one is actually in range.
 func (d *Daemon) recoverWifi(ctx context.Context) error {
-	return d.recoverWifiPreferring(ctx, d.lastWifiSSID)
+	return d.recoverWifiPreferring(ctx, d.lastWifiSSID, d.preferredBSSID())
 }
 
-// recoverWifiPreferring is recoverWifi with the preferred SSID passed in, so
-// it can run off the main goroutine without reading daemon state.
-func (d *Daemon) recoverWifiPreferring(ctx context.Context, preferSSID string) error {
+// upTry is one "connection up" within an attempt: a connection, aimed at one
+// access point when bssid is set.
+type upTry struct{ conn, bssid string }
+
+func (t upTry) String() string {
+	if t.bssid == "" {
+		return t.conn
+	}
+	return t.conn + " on " + t.bssid
+}
+
+// recoverWifiPreferring is recoverWifi with the preferred SSID and access
+// point passed in, so it can run off the main goroutine without reading
+// daemon state.
+//
+// With a known-good access point (preferBSSID), the preferred connection is
+// first brought up on that AP only, then as usual. wpa_supplicant picks the
+// AP that looks strongest, and from where some Pis sit that is an AP they
+// can't hold (field data: a Pi roamed off its working AP onto ones that
+// failed the handshake or dropped it, and the attempt's plain "connection up"
+// let it choose again). Aiming applies to this one activation; the saved
+// connection is not changed, and the plain fallback still lets it go
+// anywhere if that AP has gone.
+func (d *Daemon) recoverWifiPreferring(ctx context.Context, preferSSID, preferBSSID string) error {
 	nm := d.nmFuncs()
 
 	conns, err := nm.WifiConnections(ctx)
@@ -262,22 +301,86 @@ func (d *Daemon) recoverWifiPreferring(ctx context.Context, preferSSID string) e
 		return ErrNoWifiConnections
 	}
 
+	aim := preferBSSID != "" && nm.ConnectionUpAP != nil
+	candidates, matched := d.orderCandidatesFor(ctx, conns, preferSSID, aim)
+	tries := make([]upTry, 0, len(candidates)+1)
+	if aim && matched {
+		tries = append(tries, upTry{conn: candidates[0], bssid: preferBSSID})
+	}
+	for _, conn := range candidates {
+		tries = append(tries, upTry{conn: conn})
+	}
+
 	var errs []string
-	candidates := d.orderCandidatesFor(ctx, conns, preferSSID)
-	for i, conn := range candidates {
+	for i, try := range tries {
 		if err := ctx.Err(); err != nil {
-			errs = append(errs, fmt.Sprintf("%s: not tried: %v", conn, err))
+			errs = append(errs, fmt.Sprintf("%s: not tried: %v", try, err))
 			continue
 		}
-		if err := connectionUpWithin(ctx, nm.ConnectionUp, conn, len(candidates)-i); err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", conn, err))
+		up := nm.ConnectionUp
+		if try.bssid != "" {
+			bssid := try.bssid
+			up = func(ctx context.Context, conn string) error { return nm.ConnectionUpAP(ctx, conn, bssid) }
+			d.logger.Printf("wifi: trying %q on the last access point that worked, %s", try.conn, bssid)
+		}
+		err := connectionUpWithin(ctx, up, try.conn, len(tries)-i)
+		if err != nil && d.waitForAddress(ctx, nm) {
+			d.logger.Printf("wifi: %s: associated and got an address after nmcli stopped waiting", try)
+			err = nil
+		}
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", try, err))
 			continue
 		}
-		d.logger.Printf("wifi: brought up connection %q", conn)
+		d.logger.Printf("wifi: brought up connection %s", strconv.Quote(try.conn)+onAP(try.bssid))
 		return nil
 	}
 	return fmt.Errorf("all wifi connections failed: %s", strings.Join(errs, "; "))
 }
+
+func onAP(bssid string) string {
+	if bssid == "" {
+		return ""
+	}
+	return " on " + bssid
+}
+
+// waitForAddress is called when a "connection up" has returned an error. If
+// NetworkManager is still getting an address for the connection (ip-config or
+// ip-check: associated, DHCP under way), the next candidate's "connection up"
+// would throw that progress away, and on a lossy link DHCP alone can take
+// most of a minute (field data: associated for 45 s with no address, until NetworkManager gave up). So it
+// waits, within the attempt's deadline, for the activation to finish. It
+// reports whether it did.
+func (d *Daemon) waitForAddress(ctx context.Context, nm NMFuncs) bool {
+	if nm.WifiDeviceState == nil {
+		return false
+	}
+	logged := false
+	for {
+		st, err := nm.WifiDeviceState(ctx)
+		switch {
+		case err != nil:
+			return false
+		case st == nmStateActivated:
+			return true
+		case st != 70 && st != 80:
+			return false
+		}
+		if !logged {
+			d.logger.Printf("wifi: associated, waiting for an address (NM state %d) rather than starting over", st)
+			logged = true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(addressPollInterval):
+		}
+	}
+}
+
+// nmStateActivated is NetworkManager's device state once fully connected.
+const nmStateActivated = 100
 
 // connectionUpWithin runs up for conn with an equal share of ctx's remaining
 // time among the `left` candidates still to try, so a slow first candidate
@@ -297,15 +400,17 @@ func connectionUpWithin(ctx context.Context, up func(context.Context, string) er
 // actually associated with) first, so a multi-network Pi retries the network it
 // just lost before falling back to the others. NM connection names are not
 // reliably the SSID (netplan names them "netplan-wlan0-<ssid>"), so the match
-// is made on each connection's configured SSID field.
-func (d *Daemon) orderCandidatesFor(ctx context.Context, conns []string, preferSSID string) []string {
-	if len(conns) < 2 || preferSSID == "" {
-		return conns
+// is made on each connection's configured SSID field. It reports whether the
+// first connection is the match; a single connection is only checked when
+// checkSingle is set (to aim it at an access point of that network).
+func (d *Daemon) orderCandidatesFor(ctx context.Context, conns []string, preferSSID string, checkSingle bool) ([]string, bool) {
+	if preferSSID == "" || (len(conns) < 2 && !checkSingle) {
+		return conns, false
 	}
 
 	nm := d.nmFuncs()
 	if nm.ConnectionSSID == nil {
-		return conns
+		return conns, false
 	}
 
 	for i, conn := range conns {
@@ -321,9 +426,9 @@ func (d *Daemon) orderCandidatesFor(ctx context.Context, conns []string, preferS
 		ordered = append(ordered, conn)
 		ordered = append(ordered, conns[:i]...)
 		ordered = append(ordered, conns[i+1:]...)
-		return ordered
+		return ordered, true
 	}
-	return conns
+	return conns, false
 }
 
 // applyState publishes a state: logs the transition, records it, and writes
@@ -335,6 +440,7 @@ func (d *Daemon) applyState(st network.State) {
 	d.logStateTransition(st)
 	d.lastState = st
 	d.rememberWifiSSID(st)
+	d.noteBSSID(st)
 	d.writeState(st)
 }
 
@@ -399,6 +505,46 @@ func (d *Daemon) rememberWifiSSID(state network.State) {
 	if state.WifiSSID != "" {
 		d.lastWifiSSID = state.WifiSSID
 	}
+}
+
+// noteBSSID follows which access point the Pi is on. When it leaves one (a
+// roam, or the link dropping) after staying at least stableBSSIDAfter, that
+// AP becomes the one recovery aims at.
+func (d *Daemon) noteBSSID(st network.State) {
+	bssid := st.WifiBSSID
+	if st.WifiStatus != network.WifiStatusConnected {
+		bssid = ""
+	}
+	if bssid == d.curBSSID {
+		return
+	}
+	now := d.clock()
+	d.closeBSSID(now)
+	d.curBSSID, d.curBSSIDSince, d.curBSSIDSSID = bssid, now, st.WifiSSID
+}
+
+// closeBSSID ends the stay on the current access point at now.
+func (d *Daemon) closeBSSID(now time.Time) {
+	if d.curBSSID != "" && now.Sub(d.curBSSIDSince) >= stableBSSIDAfter {
+		if d.goodBSSID != d.curBSSID {
+			d.logger.Printf("wifi: left access point %s after %v; recovery will aim there first", d.curBSSID, now.Sub(d.curBSSIDSince).Round(time.Second))
+		}
+		d.goodBSSID, d.goodBSSIDSSID = d.curBSSID, d.curBSSIDSSID
+	}
+}
+
+// preferredBSSID is the access point recovery aims at: the one the Pi is on
+// now if it has been there long enough (recovery normally runs with none),
+// else the last one it stayed on, if that belongs to the network recovery
+// prefers.
+func (d *Daemon) preferredBSSID() string {
+	if d.curBSSID != "" && d.curBSSIDSSID == d.lastWifiSSID && d.clock().Sub(d.curBSSIDSince) >= stableBSSIDAfter {
+		return d.curBSSID
+	}
+	if d.goodBSSIDSSID != d.lastWifiSSID {
+		return ""
+	}
+	return d.goodBSSID
 }
 
 // handleWifiRecovery manages the wifi recovery timer based on state updates.
@@ -648,8 +794,8 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 
 	recoveryFn := d.config.RecoveryFunc
 	if recoveryFn == nil {
-		preferSSID := d.lastWifiSSID
-		recoveryFn = func(ctx context.Context) error { return d.recoverWifiPreferring(ctx, preferSSID) }
+		preferSSID, preferBSSID := d.lastWifiSSID, d.preferredBSSID()
+		recoveryFn = func(ctx context.Context) error { return d.recoverWifiPreferring(ctx, preferSSID, preferBSSID) }
 	}
 	timeout := d.config.RecoveryTimeout
 	// On a slow boot, or a slow DHCP, NM may still be activating wifi when
@@ -841,6 +987,7 @@ func (d *Daemon) nmFuncs() NMFuncs {
 		SetRetries:         wifi.NMSetAutoconnectRetries,
 		ConnectionSSID:     wifi.NMConnectionSSID,
 		ConnectionUp:       wifi.NMConnectionUp,
+		ConnectionUpAP:     wifi.NMConnectionUpAP,
 		WifiDeviceState:    wifi.NMWifiDeviceState,
 		WirelessInterfaces: wifi.WirelessInterfaces,
 		PowerSaveEnabled:   wifi.PowerSaveEnabled,

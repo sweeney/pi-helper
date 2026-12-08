@@ -178,7 +178,7 @@ func TestRecovery_EachCandidateGetsAShareOfTheDeadline(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	if err := d.recoverWifiPreferring(ctx, ""); err == nil {
+	if err := d.recoverWifiPreferring(ctx, "", ""); err == nil {
 		t.Fatal("expected all candidates to fail")
 	}
 	if len(budgets) != 3 {

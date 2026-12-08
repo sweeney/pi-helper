@@ -3,6 +3,7 @@ package network
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
 	"os/exec"
 	"strings"
@@ -192,5 +193,48 @@ func TestGetWifiSSID_NoWarningOnShutdown(t *testing.T) {
 	m.getWifiSSID("wlan0")
 	if strings.Contains(buf.String(), "can't read the wifi SSID") {
 		t.Errorf("warned on shutdown:\n%s", buf.String())
+	}
+}
+
+func TestParseIwLinkBSSID(t *testing.T) {
+	tests := []struct {
+		name, out, ssid, bssid string
+	}{
+		{"associated", iwLinkUp, "example.net", "02:00:00:00:00:01"},
+		{"upper case is lowered", "Connected to 02:00:00:00:0A:BF (on wlan0)\n\tSSID: example.net\n", "example.net", "02:00:00:00:0a:bf"},
+		{"not connected", "Not connected.\n", "", ""},
+		{"no SSID line means no link", "Connected to 02:00:00:00:00:01 (on wlan0)\n", "", ""},
+		{"not a MAC", "Connected to something (on wlan0)\n\tSSID: example.net\n", "example.net", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ssid, bssid := parseIwLink(tt.out)
+			if ssid != tt.ssid || bssid != tt.bssid {
+				t.Errorf("parseIwLink() = %q, %q; want %q, %q", ssid, bssid, tt.ssid, tt.bssid)
+			}
+		})
+	}
+}
+
+func TestGetWifiLink_BSSIDFromIwOnly(t *testing.T) {
+	m := NewMonitor()
+	m.runCmd = func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		if name == "iw" {
+			return []byte(iwLinkUp), nil
+		}
+		t.Fatalf("unexpected %s", name)
+		return nil, nil
+	}
+	if ssid, bssid := m.getWifiLink("wlan0"); ssid != "example.net" || bssid != "02:00:00:00:00:01" {
+		t.Errorf("getWifiLink() = %q, %q", ssid, bssid)
+	}
+	m.runCmd = func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		if name == "iw" {
+			return nil, errors.New("iw: not found")
+		}
+		return []byte("example.net\n"), nil
+	}
+	if ssid, bssid := m.getWifiLink("wlan0"); ssid != "example.net" || bssid != "" {
+		t.Errorf("iwgetid fallback: getWifiLink() = %q, %q; want the SSID and no BSSID", ssid, bssid)
 	}
 }

@@ -32,6 +32,7 @@ pi-helper writes the following variables to `/run/pi-helper.env`:
 | `NETWORK_GATEWAY` | e.g., `192.168.1.1` | Default gateway |
 | `NETWORK_WIFI_STATUS` | `connected`, `disconnected`, `no-hardware` | Wifi-specific status |
 | `NETWORK_WIFI_SSID` | e.g., `MyNetwork` | Connected wifi network name (from `iw dev <if> link`, unescaped to the raw bytes, falling back to `iwgetid`; each lookup is cut off after 2s, and a failure is logged once) |
+| `NETWORK_WIFI_BSSID` | e.g., `02:00:00:00:00:01` | The access point the Pi is associated with, lower case (from `iw dev <if> link`; empty when not associated, or when only `iwgetid` works). Changes on a roam |
 | `NETWORK_HOST` | e.g., `raspberrypi` | System hostname (empty if unset or unreadable) |
 
 Every variable is always present; a value that cannot be determined is written
@@ -295,6 +296,10 @@ This matters because NetworkManager can stop retrying on its own despite `autoco
 
 On a Pi with several saved networks, the connection carrying the SSID the daemon was last associated with is tried first, then the rest. The match is made on each connection's `802-11-wireless.ssid` field rather than its name, because the two often differ — netplan names a connection `netplan-wlan0-example.net` for SSID `example.net`. If no SSID matches (or the SSID cannot be read), the saved order is used as-is.
 
+**Recovery aims at the last access point that worked.** pi-helper follows which access point (BSSID) the Pi is on. Once it has stayed on one for 2 minutes, that AP counts as known to work, and a brief stay on another (a roam that drops it within seconds, or an association whose handshake fails) doesn't replace it. Each attempt first brings the preferred connection up on that AP only (`nmcli connection up id <name> ap <bssid>`), then, if that fails, the usual way, letting NetworkManager pick any AP. Aiming applies to that one activation: the saved connection is not changed, so the Pi still roams normally afterwards. This is for Pis that can hear an AP which looks stronger but can't hold them. In the field, a Pi roamed off its working AP onto ones that failed the 4-way handshake (`reason=15`) or dropped it within 34 s (`reason=34`), and a plain `connection up` lets wpa_supplicant make the same choice again. Requires `iw` (for the BSSID); without it, recovery works as before.
+
+**An activation that is getting its address is not thrown away.** When `nmcli` gives up waiting, NetworkManager carries on activating, and starting the next candidate would replace that activation. So if NetworkManager is past association and getting an address (device states 70 and 80, `ip-config` and `ip-check`), the attempt waits for it, within `--wifi-recovery-timeout`, instead of moving on. Over a lossy link DHCP alone can take most of a minute: in the field, a Pi stayed associated for 45 s without getting an address, until NetworkManager gave up on the activation.
+
 ### Verifying on the device
 
 ```bash
@@ -335,25 +340,26 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | File | Lines | Purpose |
 |------|-------|---------|
 | `daemon/daemon_test.go` | 1718 | Daemon + wifi recovery tests |
-| `daemon/daemon.go` | 902 | Main daemon loop, wifi recovery |
+| `daemon/daemon.go` | 1049 | Main daemon loop, wifi recovery |
 | `network/monitor_test.go` | 845 | Monitor tests |
-| `network/monitor.go` | 588 | Network state monitoring |
+| `network/monitor.go` | 626 | Network state monitoring |
 | `daemon/recovery_settle_test.go` | 381 | Recovery: reconnect flickers, backoff after success, stale updates |
+| `daemon/aimed_recovery_test.go` | 290 | Recovery: aiming at the last good AP, waiting for an address |
 | `wifi/nmconnections_test.go` | 278 | NetworkManager wrapper tests |
 | `daemon/replay_test.go` | 228 | Replays a real outage; fixture leak guard |
 | `daemon/recovery_edges_test.go` | 224 | Recovery: stale results, no-hardware gaps, live state |
 | `daemon/recovery_cycle_test.go` | 218 | Recovery cycle edge cases |
-| `wifi/nmconnections.go` | 211 | NetworkManager (nmcli) wrappers |
+| `wifi/nmconnections.go` | 233 | NetworkManager (nmcli) wrappers |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
-| `network/ssid_test.go` | 196 | SSID lookup order, timeout, warning |
+| `network/ssid_test.go` | 240 | SSID lookup order, timeout, warning |
 | `daemon/run_loop_test.go` | 186 | Drives Run's recovery loop with a fake network |
-| `network/state_test.go` | 175 | State type tests |
+| `network/state_test.go` | 177 | State type tests |
 | `network/netlink_linux.go` | 150 | Linux netlink implementation |
 | `network/netlink.go` | 111 | Netlink types + interface classification |
 | `envwriter/writer.go` | 94 | Atomic file writing |
 | `network/netlink_test.go` | 92 | Netlink helper tests |
-| `network/state.go` | 82 | Network state types |
-| `wifi/connectionup_test.go` | 57 | nmcli wait and device-state tests |
+| `network/state.go` | 85 | Network state types |
+| `wifi/connectionup_test.go` | 71 | nmcli wait and device-state tests |
 | `wifi/powersave.go` | 54 | WiFi power save control (iw) |
 | `main.go` | 53 | CLI entry point |
 | `wifi/powersave_test.go` | 42 | Power save tests |
