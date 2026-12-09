@@ -237,9 +237,10 @@ func noSecretsFailure(exitCode int, out string) bool {
 // something activates it.
 //
 // The device's state can't tell: NetworkManager moves it from failed to
-// disconnected within a fraction of a second, with reason "none", which is
-// over before pi-helper sees the link drop. Its journal keeps the reason, so
-// this reads that.
+// disconnected within a fraction of a second, with reason "none", so a later
+// look sees only disconnected. Its journal keeps the reason, so this reads
+// that. A check made before NetworkManager has failed the activation (it is
+// still in need-auth) says false; the daemon checks again.
 func NMGaveUpNoSecrets(ctx context.Context, since time.Time) (bool, error) {
 	ifaces, err := WirelessInterfaces()
 	if err != nil {

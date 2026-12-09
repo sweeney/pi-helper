@@ -108,12 +108,13 @@ func TestTiming_NoSecretsDropAttemptsAtOnce(t *testing.T) {
 
 func TestTiming_OrdinaryDropWaitsTheUsualDelay(t *testing.T) {
 	for _, tt := range []struct {
-		name string
-		nm   *timingNM
-		log  string
+		name   string
+		nm     *timingNM
+		log    string
+		checks int32 // a clean "still trying" is re-checked at the minimum delay
 	}{
-		{"NM still trying", &timingNM{}, ""},
-		{"NM log unreadable", &timingNM{err: errors.New("journalctl: exit status 1")}, "could not tell"},
+		{"NM still trying", &timingNM{}, "", 2},
+		{"NM log unreadable", &timingNM{err: errors.New("journalctl: exit status 1")}, "could not tell", 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -131,6 +132,16 @@ func TestTiming_OrdinaryDropWaitsTheUsualDelay(t *testing.T) {
 			if d.recoveryAttempts != 0 {
 				t.Errorf("the check counted as an attempt (%d)", d.recoveryAttempts)
 			}
+			if tt.checks > 1 {
+				// Past the 2 s re-check already, so the next is at the minimum.
+				if want := drop.Add(15 * time.Second); !d.recoveryDue.Equal(want) {
+					t.Fatalf("re-check due %v after the drop, want 15s", d.recoveryDue.Sub(drop))
+				}
+				clk.t = d.recoveryDue
+				if err := fire(t, ctx, d); !errors.Is(err, errNMStillTrying) {
+					t.Fatalf("re-check: got %v, want errNMStillTrying", err)
+				}
+			}
 			if want := drop.Add(time.Minute); !d.recoveryDue.Equal(want) {
 				t.Errorf("attempt due %v after the drop, want 1m", d.recoveryDue.Sub(drop))
 			}
@@ -141,8 +152,8 @@ func TestTiming_OrdinaryDropWaitsTheUsualDelay(t *testing.T) {
 			// The attempt itself then runs without another check.
 			clk.t = d.recoveryDue
 			fire(t, ctx, d)
-			if ups.Load() != 1 || tt.nm.checks.Load() != 1 {
-				t.Errorf("attempts=%d checks=%d, want 1 and 1", ups.Load(), tt.nm.checks.Load())
+			if ups.Load() != 1 || tt.nm.checks.Load() != tt.checks {
+				t.Errorf("attempts=%d checks=%d, want 1 and %d", ups.Load(), tt.nm.checks.Load(), tt.checks)
 			}
 		})
 	}
@@ -195,6 +206,11 @@ func TestTiming_ResumedCycleChecksNMFirst(t *testing.T) {
 		resumeAfterDue(ctx, d, clk)
 		drop := clk.t
 		fire(t, ctx, d) // the resumed cycle's check
+		if want := drop.Add(noSecretsRecheckAfter); !d.recoveryDue.Equal(want) {
+			t.Fatalf("re-check due %v after the drop, want %v", d.recoveryDue.Sub(drop), noSecretsRecheckAfter)
+		}
+		clk.t = d.recoveryDue
+		fire(t, ctx, d) // the re-check
 		if ups.Load() != 0 {
 			t.Fatal("attempted while NM was still handling the drop")
 		}
@@ -218,6 +234,71 @@ func TestTiming_ResumedCycleChecksNMFirst(t *testing.T) {
 			t.Errorf("attempts = %d, want 1", ups.Load())
 		}
 	})
+}
+
+// gaveUpLater is a drop check that finds NM still trying for the first
+// `after` calls, then given up: pi-helper saw the drop before NM failed the
+// activation.
+func gaveUpLater(after int32) (*NMFuncs, *atomic.Int32) {
+	var checks atomic.Int32
+	f := noNMFuncs()
+	f.GaveUpNoSecrets = func(context.Context, time.Time) (bool, error) {
+		return checks.Add(1) > after, nil
+	}
+	return f, &checks
+}
+
+func TestTiming_DropSeenBeforeNMGaveUp(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		after   int32
+		checkAt time.Duration // how long the first check takes
+		wantAt  time.Duration // the attempt, after the drop
+	}{
+		{"gave up by the 2s re-check", 1, 0, noSecretsRecheckAfter},
+		{"gave up by the re-check at the minimum", 2, 0, 15 * time.Second},
+		{"slow first check: re-checked at the minimum", 1, 3 * time.Second, 15 * time.Second},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			nm, checks := gaveUpLater(tt.after)
+			d, clk, ups := newTimingDaemon(t, nm, nil)
+			drop := clk.t
+			update(ctx, d, offline)
+			clk.advance(tt.checkAt)
+			for ups.Load() == 0 {
+				if checks.Load() > 3 {
+					t.Fatalf("no attempt after %d checks", checks.Load())
+				}
+				if d.recoveryDue.After(clk.t) {
+					clk.t = d.recoveryDue
+				}
+				fire(t, ctx, d)
+			}
+			if got := clk.t.Sub(drop); got != tt.wantAt {
+				t.Errorf("attempt %v after the drop, want %v", got, tt.wantAt)
+			}
+			if !strings.Contains(logOf(d), "given up (no-secrets)") {
+				t.Errorf("log should say why it didn't wait:\n%s", logOf(d))
+			}
+		})
+	}
+}
+
+func TestTiming_JournalCheckOff(t *testing.T) {
+	ctx := context.Background()
+	nm := &timingNM{gaveUp: true}
+	d, clk, _ := newTimingDaemon(t, nm.funcs(), nil)
+	d.config.WifiRecoveryNoJournalCheck = true
+	update(ctx, d, offline)
+	if got := dueIn(t, d, clk); got != time.Minute {
+		t.Errorf("first attempt in %v, want the usual 1m", got)
+	}
+	clk.t = d.recoveryDue
+	fire(t, ctx, d)
+	if nm.checks.Load() != 0 {
+		t.Errorf("NM's journal read %d times with the check off", nm.checks.Load())
+	}
 }
 
 func TestTiming_ReconnectDuringCheckHoldsTheAttemptsDueTime(t *testing.T) {

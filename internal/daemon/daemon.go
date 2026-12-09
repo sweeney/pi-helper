@@ -31,13 +31,17 @@ type Config struct {
 
 	// WifiRecoveryMinDelay is the least time after a drop before an attempt,
 	// for a resumed cycle too, unless NetworkManager has given up with
-	// no-secrets (then the attempt is made at once). Capped at
-	// WifiRecoveryDelay. 0 means no minimum.
+	// no-secrets (then the attempt is made as soon as a check finds it).
+	// Capped at WifiRecoveryDelay. 0 means no minimum.
 	WifiRecoveryMinDelay time.Duration
 	// WifiRecoveryNoSecretsRetry is the wait after an attempt that failed
 	// for want of secrets (a failed handshake), in place of the doubling
 	// backoff. 0 backs off as for any other failure.
 	WifiRecoveryNoSecretsRetry time.Duration
+	// WifiRecoveryNoJournalCheck turns off the check, on a drop, of
+	// NetworkManager's journal for a no-secrets failure: every drop then
+	// waits the usual delay.
+	WifiRecoveryNoJournalCheck bool
 }
 
 // NMFuncs allows injecting NetworkManager operations for testing.
@@ -92,9 +96,17 @@ const reconnectSettle = 30 * time.Second
 
 // noSecretsLookback is how far back, from when pi-helper sees a drop, the
 // check for NetworkManager's no-secrets failure reads its log. The failure
-// usually comes first: in the field, NM failed 6 s before the monitor saw the
-// link go (a poll can take up to --poll-interval).
+// can come first: in the field, before the monitor saw drops at once, NM
+// failed 6 s before the monitor saw the link go (a poll can take up to
+// --poll-interval).
 const noSecretsLookback = 2 * time.Minute
+
+// noSecretsRecheckAfter is when, after the drop, a check that found NM still
+// trying is made again. pi-helper can see the drop before NM has failed the
+// activation: in the field NM went to need-auth 0.1 s after the disconnect
+// and to failed (no-secrets) 0.32 s after it. A last re-check comes at the
+// minimum delay.
+const noSecretsRecheckAfter = 2 * time.Second
 
 // noSecretsCheckTimeout bounds that check.
 const noSecretsCheckTimeout = 10 * time.Second
@@ -112,6 +124,7 @@ var errNMStillTrying = errors.New("NetworkManager has not given up")
 // dropCheck is the check, made as soon as a drop is seen, for whether
 // NetworkManager has already given up with no-secrets.
 type dropCheck struct {
+	drop  time.Time // when the drop was seen
 	since time.Time // read NM's log from here
 	due   time.Time // when the attempt is due if NM has not given up
 }
@@ -815,14 +828,32 @@ func (d *Daemon) afterDrop(delay time.Duration) time.Duration {
 // up, nothing happens until something activates the connection, so the wait
 // would only make the outage longer (field data: drops of 59-83 s, of which
 // 60 s was the wait).
+//
+// If the check finds NetworkManager still trying, it is made again (see
+// nextRecheck): pi-helper may have seen the drop before NetworkManager
+// failed the activation.
 func (d *Daemon) armAfterDrop(delay time.Duration) <-chan time.Time {
-	if d.nmFuncs().GaveUpNoSecrets == nil {
+	if d.nmFuncs().GaveUpNoSecrets == nil || d.config.WifiRecoveryNoJournalCheck {
 		return d.armRecoveryIn(delay)
 	}
 	now := d.clock()
 	ch := d.armRecoveryIn(0)
-	d.dropCheck = &dropCheck{since: now.Add(-noSecretsLookback), due: now.Add(delay)}
+	d.dropCheck = &dropCheck{drop: now, since: now.Add(-noSecretsLookback), due: now.Add(delay)}
 	return ch
+}
+
+// nextRecheck is when to check again after check found NetworkManager still
+// trying: noSecretsRecheckAfter after the drop, then the minimum delay after
+// it, whichever is next after now and before the attempt is due. Zero if
+// none is: the attempt itself is next.
+func (d *Daemon) nextRecheck(check *dropCheck) time.Time {
+	now := d.clock()
+	for _, after := range []time.Duration{noSecretsRecheckAfter, min(d.config.WifiRecoveryMinDelay, d.config.WifiRecoveryDelay)} {
+		if at := check.drop.Add(after); at.After(now) && at.Before(check.due) {
+			return at
+		}
+	}
+	return time.Time{}
 }
 
 // cycleDue is when the cycle's next attempt is due: when the timer fires, or
@@ -1010,6 +1041,7 @@ func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time
 	succeeded := false
 	var retryIn time.Duration // > 0: the next attempt's wait, in place of the backoff
 	var dueAt time.Time       // non-zero: the next attempt is due then
+	var recheckAt time.Time   // non-zero: check NM again then, before dueAt
 	switch {
 	case d.inFlightGen != d.recoveryGen:
 		// The cycle this attempt belonged to has ended (wifi came back, or
@@ -1035,6 +1067,11 @@ func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time
 		}
 		if check != nil {
 			dueAt = check.due
+			if err == errNMStillTrying {
+				// A clean "not given up" (not a log that couldn't be read):
+				// NM may just not have failed the activation yet.
+				recheckAt = d.nextRecheck(check)
+			}
 		}
 	case errors.Is(err, ErrNoWifiConnections):
 		d.logger.Printf("wifi: recovery failed: %v; not retrying until wifi changes", err)
@@ -1047,6 +1084,11 @@ func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time
 		// that is failing it for now. Retry soon rather than back off: in
 		// the field the third try of the same thing worked at once, after
 		// waits of 2 and 4 minutes.
+		//
+		// This holds if any try of the attempt (one per candidate AP or
+		// connection) failed on secrets, not only if all did: that AP got
+		// as far as the handshake, so the network is answering, and
+		// maxNoSecretsRetries bounds the cost of being wrong.
 		d.activatingDefers = 0
 		d.noSecretsRetries++
 		retryIn = min(d.config.WifiRecoveryNoSecretsRetry, d.recoveryDelay())
@@ -1088,6 +1130,11 @@ func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time
 		delay := d.recoveryDelay()
 		d.logger.Printf("wifi: waiting for the link to come up; next recovery attempt in %v if it doesn't", delay)
 		return d.armRecoveryIn(delay)
+	}
+	if !recheckAt.IsZero() {
+		ch := d.armRecoveryIn(recheckAt.Sub(d.clock()))
+		d.dropCheck = check
+		return ch
 	}
 	if !dueAt.IsZero() {
 		return d.armRecoveryIn(max(dueAt.Sub(d.clock()), 0))

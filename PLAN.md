@@ -193,6 +193,7 @@ Flags:
   --wifi-recovery-timeout duration    Deadline for a single recovery attempt (default 2m)
   --wifi-recovery-min-delay duration  Least wait after a drop, unless NM has given up with no-secrets (default 15s)
   --wifi-recovery-no-secrets-retry duration  Wait after a no-secrets failure, instead of doubling (default 15s, 0 doubles)
+  --wifi-recovery-check-journal  On a drop, read NM's journal to skip the wait if it gave up with no-secrets (default true)
   --verbose                    Enable verbose logging
   --version                    Print version and exit
 ```
