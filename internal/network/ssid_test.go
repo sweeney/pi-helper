@@ -3,7 +3,9 @@ package network
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
+	"net"
 	"os/exec"
 	"strings"
 	"sync"
@@ -66,7 +68,7 @@ func TestParseIwLinkSSID(t *testing.T) {
 		{"short escape is literal", "\tSSID: a\\x4\n", `a\x4`},
 		{"CRLF", "\tSSID: example.net\r\n", "example.net"},
 	} {
-		if got := parseIwLinkSSID(tt.out); got != tt.want {
+		if got, _ := parseIwLink(tt.out); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
 		}
 	}
@@ -75,7 +77,7 @@ func TestParseIwLinkSSID(t *testing.T) {
 func TestGetWifiSSID_PrefersIw(t *testing.T) {
 	f := &fakeRunner{reply: map[string]string{"iw": iwLinkUp, "iwgetid": "other\n"}}
 	m, _ := newSSIDMonitor(f)
-	if got := m.getWifiSSID("wlan0"); got != "example.net" {
+	if got, _ := m.getWifiLink("wlan0"); got != "example.net" {
 		t.Fatalf("SSID = %q, want example.net", got)
 	}
 	if calls := f.called(); len(calls) != 1 || calls[0] != "iw" {
@@ -86,7 +88,7 @@ func TestGetWifiSSID_PrefersIw(t *testing.T) {
 func TestGetWifiSSID_FallsBackToIwgetid(t *testing.T) {
 	f := &fakeRunner{reply: map[string]string{"iwgetid": "example.net\n"}}
 	m, _ := newSSIDMonitor(f)
-	if got := m.getWifiSSID("wlan0"); got != "example.net" {
+	if got, _ := m.getWifiLink("wlan0"); got != "example.net" {
 		t.Fatalf("SSID = %q, want example.net", got)
 	}
 }
@@ -95,7 +97,7 @@ func TestGetWifiSSID_NeverRunsWpaCli(t *testing.T) {
 	// Under the shipped unit's PrivateTmp, wpa_cli can only time out.
 	f := &fakeRunner{}
 	m, _ := newSSIDMonitor(f)
-	m.getWifiSSID("wlan0")
+	m.getWifiLink("wlan0")
 	for _, c := range f.called() {
 		if c == "wpa_cli" {
 			t.Fatal("wpa_cli was run")
@@ -111,7 +113,7 @@ func TestGetWifiSSID_HungToolCannotHoldUpThePoll(t *testing.T) {
 	m.ssidTimeout = 50 * time.Millisecond
 
 	start := time.Now()
-	got := m.getWifiSSID("wlan0")
+	got, _ := m.getWifiLink("wlan0")
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Errorf("lookup took %v; a hung tool must be cut off at the timeout", elapsed)
 	}
@@ -128,7 +130,7 @@ func TestGetWifiSSID_ShutdownCancelsALookup(t *testing.T) {
 	cancel()
 
 	start := time.Now()
-	m.getWifiSSID("wlan0")
+	m.getWifiLink("wlan0")
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
 		t.Errorf("lookup took %v after shutdown; it should return at once", elapsed)
 	}
@@ -140,7 +142,7 @@ func TestGetWifiSSID_FailureIsLoggedOnce(t *testing.T) {
 	f := &fakeRunner{}
 	m, buf := newSSIDMonitor(f)
 	for i := 0; i < 3; i++ {
-		m.getWifiSSID("wlan0")
+		m.getWifiLink("wlan0")
 	}
 	if n := strings.Count(buf.String(), "can't read the wifi SSID"); n != 1 {
 		t.Fatalf("warning logged %d times, want 1:\n%s", n, buf.String())
@@ -151,9 +153,9 @@ func TestGetWifiSSID_FailureIsLoggedOnce(t *testing.T) {
 
 	// After a success, a later failure is reported again.
 	f.reply = map[string]string{"iw": iwLinkUp}
-	m.getWifiSSID("wlan0")
+	m.getWifiLink("wlan0")
 	f.reply = nil
-	m.getWifiSSID("wlan0")
+	m.getWifiLink("wlan0")
 	if n := strings.Count(buf.String(), "can't read the wifi SSID"); n != 2 {
 		t.Errorf("warning logged %d times after a success and a new failure, want 2", n)
 	}
@@ -189,8 +191,144 @@ func TestGetWifiSSID_NoWarningOnShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.runCtx = ctx
 	cancel()
-	m.getWifiSSID("wlan0")
+	m.getWifiLink("wlan0")
 	if strings.Contains(buf.String(), "can't read the wifi SSID") {
 		t.Errorf("warned on shutdown:\n%s", buf.String())
 	}
 }
+
+func TestParseIwLinkBSSID(t *testing.T) {
+	tests := []struct {
+		name, out, ssid, bssid string
+	}{
+		{"associated", iwLinkUp, "example.net", "02:00:00:00:00:01"},
+		{"upper case is lowered", "Connected to 02:00:00:00:0A:BF (on wlan0)\n\tSSID: example.net\n", "example.net", "02:00:00:00:0a:bf"},
+		{"not connected", "Not connected.\n", "", ""},
+		{"no SSID line means no link", "Connected to 02:00:00:00:00:01 (on wlan0)\n", "", ""},
+		{"not a MAC", "Connected to something (on wlan0)\n\tSSID: example.net\n", "example.net", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ssid, bssid := parseIwLink(tt.out)
+			if ssid != tt.ssid || bssid != tt.bssid {
+				t.Errorf("parseIwLink() = %q, %q; want %q, %q", ssid, bssid, tt.ssid, tt.bssid)
+			}
+		})
+	}
+}
+
+func TestGetWifiLink_BSSIDFromIwOnly(t *testing.T) {
+	m := NewMonitor()
+	m.runCmd = func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		if name == "iw" {
+			return []byte(iwLinkUp), nil
+		}
+		t.Fatalf("unexpected %s", name)
+		return nil, nil
+	}
+	if ssid, bssid := m.getWifiLink("wlan0"); ssid != "example.net" || bssid != "02:00:00:00:00:01" {
+		t.Errorf("getWifiLink() = %q, %q", ssid, bssid)
+	}
+	m.runCmd = func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		if name == "iw" {
+			return nil, errors.New("iw: not found")
+		}
+		return []byte("example.net\n"), nil
+	}
+	if ssid, bssid := m.getWifiLink("wlan0"); ssid != "example.net" || bssid != "" {
+		t.Errorf("iwgetid fallback: getWifiLink() = %q, %q; want the SSID and no BSSID", ssid, bssid)
+	}
+}
+
+// apRunner answers `iw dev <if> link` as associated with example.net on
+// whichever AP is set.
+type apRunner struct {
+	mu    sync.Mutex
+	bssid string
+}
+
+func (r *apRunner) set(bssid string) { r.mu.Lock(); r.bssid = bssid; r.mu.Unlock() }
+
+func (r *apRunner) run(_ context.Context, name string, _ ...string) ([]byte, error) {
+	if name != "iw" {
+		return nil, exec.ErrNotFound
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return []byte("Connected to " + r.bssid + " (on wlan0)\n\tSSID: example.net\n"), nil
+}
+
+// TestMonitor_BSSIDIsReportedAndARoamIsAnUpdate: queryState fills in the AP on
+// both the primary-wifi and the secondary-wifi paths, and a roam (same
+// network and address, new AP) is an update to subscribers, logged as one.
+func TestMonitor_BSSIDIsReportedAndARoamIsAnUpdate(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		links []LinkInfo
+		addrs map[int][]AddrInfo
+		route int
+	}{
+		{
+			name:  "wifi primary",
+			links: []LinkInfo{{Name: "wlan0", Index: 2, Up: true, Running: true}},
+			addrs: map[int][]AddrInfo{2: {{LinkIndex: 2, IP: net.ParseIP("192.0.2.10"), Mask: net.CIDRMask(24, 32)}}},
+			route: 2,
+		},
+		{
+			name: "wifi beside ethernet",
+			links: []LinkInfo{
+				{Name: "eth0", Index: 2, Up: true, Running: true},
+				{Name: "wlan0", Index: 3, Up: true, Running: true},
+			},
+			addrs: map[int][]AddrInfo{
+				2: {{LinkIndex: 2, IP: net.ParseIP("192.0.2.10"), Mask: net.CIDRMask(24, 32)}},
+				3: {{LinkIndex: 3, IP: net.ParseIP("192.0.2.11"), Mask: net.CIDRMask(24, 32)}},
+			},
+			route: 2,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := NewMockNetlinkProvider()
+			mock.SetState(tt.links, tt.addrs, []RouteInfo{{LinkIndex: tt.route, Gateway: net.ParseIP("192.0.2.1")}})
+			r := &apRunner{bssid: "02:00:00:00:00:01"}
+			var buf syncLog
+			m := NewMonitor(WithNetlinkProvider(mock), WithPollInterval(time.Hour),
+				WithCommandRunner(r.run), WithLogger(log.New(&buf, "", 0)))
+			sub := m.Subscribe()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if err := m.Start(ctx); err != nil {
+				t.Fatal(err)
+			}
+			defer m.Stop()
+			<-sub // the first state
+
+			if got := m.State().WifiBSSID; got != "02:00:00:00:00:01" {
+				t.Fatalf("WifiBSSID = %q, want 02:00:00:00:00:01", got)
+			}
+
+			r.set("02:00:00:00:00:02")
+			m.poll()
+			select {
+			case st := <-sub:
+				if st.WifiBSSID != "02:00:00:00:00:02" {
+					t.Errorf("update has WifiBSSID %q, want 02:00:00:00:00:02", st.WifiBSSID)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("a roam sent no update")
+			}
+			if want := "bssid: 02:00:00:00:00:01 → 02:00:00:00:00:02"; !strings.Contains(buf.String(), want) {
+				t.Errorf("log should show the roam (%q):\n%s", want, buf.String())
+			}
+		})
+	}
+}
+
+// syncLog is a log sink safe to read while the monitor writes to it.
+type syncLog struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncLog) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.b.Write(p) }
+func (s *syncLog) String() string              { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }

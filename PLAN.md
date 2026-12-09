@@ -53,6 +53,7 @@ type NetworkState struct {
     Gateway    string
     WifiStatus string // "connected", "disconnected", "no-hardware"
     WifiSSID   string
+    WifiBSSID  string // the access point's MAC (from iw; iwgetid gives none)
     Host       string // system hostname
 }
 
@@ -77,7 +78,7 @@ type EnvWriter interface {
 - Polling backup every 30 seconds (configurable)
 - Determines primary interface by: has default route > has IP > link up
 - Wifi detection via interface name (wlan*) and wireless extensions
-- SSID detection via `iw dev <if> link`, falling back to `iwgetid` (not `wpa_cli`, which can't get replies under `PrivateTmp`; see issue #9)
+- SSID and BSSID detection via `iw dev <if> link`, falling back to `iwgetid` for the SSID only (not `wpa_cli`, which can't get replies under `PrivateTmp`; see issue #9)
 - Hostname via `os.Hostname` (portable across all build targets, unlike netlink)
 
 ### 2. Env Writer
@@ -98,6 +99,7 @@ NETWORK_IP=192.168.x.x
 NETWORK_GATEWAY=192.168.x.1
 NETWORK_WIFI_STATUS=connected|disconnected|no-hardware
 NETWORK_WIFI_SSID=MyNetwork
+NETWORK_WIFI_BSSID=02:00:00:00:00:01
 NETWORK_HOST=raspberrypi
 ```
 
@@ -189,6 +191,9 @@ Flags:
   --wifi-recovery-delay duration  Grace period before nudging dropped WiFi (default 60s, 0 disables)
   --wifi-recovery-max-delay duration  Longest wait between repeated recovery attempts (default 10m)
   --wifi-recovery-timeout duration    Deadline for a single recovery attempt (default 2m)
+  --wifi-recovery-min-delay duration  Least wait after a drop, unless NM has given up with no-secrets (default 15s)
+  --wifi-recovery-no-secrets-retry duration  Wait after a no-secrets failure, instead of doubling (default 15s, 0 doubles)
+  --wifi-recovery-check-journal  On a drop, read NM's journal to skip the wait if it gave up with no-secrets (default true)
   --verbose                    Enable verbose logging
   --version                    Print version and exit
 ```

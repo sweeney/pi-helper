@@ -89,6 +89,7 @@ func TestState_ToEnvVars(t *testing.T) {
 		Gateway:    "192.168.1.1",
 		WifiStatus: WifiStatusConnected,
 		WifiSSID:   "MyNetwork",
+		WifiBSSID:  "02:00:00:00:00:01",
 		Host:       "foobar",
 	}
 
@@ -101,6 +102,7 @@ func TestState_ToEnvVars(t *testing.T) {
 		"NETWORK_GATEWAY":     "192.168.1.1",
 		"NETWORK_WIFI_STATUS": "connected",
 		"NETWORK_WIFI_SSID":   "MyNetwork",
+		"NETWORK_WIFI_BSSID":  "02:00:00:00:00:01",
 		"NETWORK_HOST":        "foobar",
 	}
 

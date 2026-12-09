@@ -23,6 +23,9 @@ func main() {
 		wifiRecoveryDelay = flag.Duration("wifi-recovery-delay", def.WifiRecoveryDelay, "Grace period before wifi recovery nudge (0 disables)")
 		wifiRecoveryMax   = flag.Duration("wifi-recovery-max-delay", def.WifiRecoveryMax, "Longest wait between repeated recovery attempts while wifi stays down")
 		recoveryTimeout   = flag.Duration("wifi-recovery-timeout", def.RecoveryTimeout, "Deadline for a single recovery attempt")
+		recoveryMinDelay  = flag.Duration("wifi-recovery-min-delay", def.WifiRecoveryMinDelay, "Least wait after a drop before an attempt, unless NetworkManager has given up (no-secrets)")
+		noSecretsRetry    = flag.Duration("wifi-recovery-no-secrets-retry", def.WifiRecoveryNoSecretsRetry, "Wait after an attempt that failed for want of secrets, instead of doubling (0 doubles)")
+		checkJournal      = flag.Bool("wifi-recovery-check-journal", !def.WifiRecoveryNoJournalCheck, "On a drop, read NetworkManager's journal to skip the wait if it has given up (no-secrets)")
 	)
 
 	flag.Parse()
@@ -39,6 +42,10 @@ func main() {
 		WifiRecoveryDelay: *wifiRecoveryDelay,
 		WifiRecoveryMax:   *wifiRecoveryMax,
 		RecoveryTimeout:   *recoveryTimeout,
+
+		WifiRecoveryMinDelay:       *recoveryMinDelay,
+		WifiRecoveryNoSecretsRetry: *noSecretsRetry,
+		WifiRecoveryNoJournalCheck: !*checkJournal,
 	}
 	if err := config.Validate(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

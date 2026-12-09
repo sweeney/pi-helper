@@ -2,6 +2,7 @@ package wifi
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,5 +54,18 @@ func TestParseDeviceState(t *testing.T) {
 		if (err != nil) != tt.wantErr || got != tt.want {
 			t.Errorf("parseDeviceState(%q) = %d, %v; want %d, err=%v", tt.in, got, err, tt.want, tt.wantErr)
 		}
+	}
+}
+
+func TestConnectionUpArgs(t *testing.T) {
+	got := connectionUpArgs("netplan-wlan0-example.net", "", 45*time.Second)
+	want := "--wait 45 connection up id netplan-wlan0-example.net"
+	if strings.Join(got, " ") != want {
+		t.Errorf("plain: %q, want %q", strings.Join(got, " "), want)
+	}
+	got = connectionUpArgs("netplan-wlan0-example.net", "02:00:00:00:00:01", 28*time.Second)
+	want = "--wait 28 connection up id netplan-wlan0-example.net ap 02:00:00:00:00:01"
+	if strings.Join(got, " ") != want {
+		t.Errorf("aimed: %q, want %q", strings.Join(got, " "), want)
 	}
 }
