@@ -47,7 +47,7 @@ a hostname change is picked up without restarting the daemon.
 
 - Raspberry Pi running Raspberry Pi OS (or similar Linux)
 - Go 1.21+ on your build machine
-- On the Pi, for the WiFi resilience features and `NETWORK_WIFI_SSID`: `iw` and `nmcli` (`sudo apt-get install -y iw network-manager`). These are optional — the daemon runs without them and just skips the WiFi tuning, logging once that it can't read the SSID. `iwgetid` (`wireless-tools`) is an optional fallback for the SSID. `wpa_cli` is not used: under the unit's `PrivateTmp=true` its replies never arrive (see issue #9).
+- On the Pi, for the WiFi resilience features, `NETWORK_WIFI_SSID` and `NETWORK_WIFI_BSSID`: `iw` and `nmcli` (`sudo apt-get install -y iw network-manager`). These are optional — the daemon runs without them and just skips the WiFi tuning, logging once that it can't read the SSID. `iwgetid` (`wireless-tools`) is an optional fallback for the SSID, but gives no BSSID, so without `iw` recovery is never aimed at an access point. `wpa_cli` is not used: under the unit's `PrivateTmp=true` its replies never arrive (see issue #9).
 
 ### First-Time Setup
 
@@ -281,7 +281,7 @@ While running, pi-helper watches connectivity. When WiFi drops, it waits a grace
 
 **Recovery keeps trying until WiFi is back.** After each attempt, pi-helper schedules another one, doubling the wait each time (60s, 2m, 4m, 8m, then every `--wifi-recovery-max-delay`, default 10m), until WiFi has stayed connected for 30s. Each wait is counted from the end of the previous attempt, and an attempt can itself take up to `--wifi-recovery-timeout` (default 2m), so the real spacing is somewhat longer than that schedule. After a successful attempt it re-reads the monitor's live state: if WiFi is up, the cycle ends there and the env file is updated at once. If the monitor hasn't seen the link yet, a follow-up attempt stays armed as a safety net (logged as waiting for the link, not as still disconnected), because `connection up` returning 0 does not mean the link stayed up.
 
-Each attempt runs off the main loop, so state keeps being written while `nmcli` works. Within an attempt, each saved network gets an equal share of the remaining `--wifi-recovery-timeout`, and `nmcli --wait` is set from that share (at most 45s), so a slow first candidate cannot starve the rest. Before each attempt the daemon:
+Each attempt runs off the main loop, so state keeps being written while `nmcli` works. Within an attempt, each `connection up` gets an equal share of the remaining `--wifi-recovery-timeout`, and `nmcli --wait` is set from that share (at most 45s), so a slow first candidate cannot starve the rest. Each saved network gets one; when recovery is aimed at an access point (below), the aimed try takes one more, so with the default 2m and three saved networks each `nmcli --wait` is about 28s rather than about 38s. Waiting for an address (below) can run past a share, up to the whole timeout. Before each attempt the daemon:
 
 - re-reads the monitor's live state, and skips the attempt if WiFi is already up: re-activating a working connection would drop it;
 - asks NetworkManager whether it is itself still activating WiFi (device states 40–90, e.g. on a slow boot or DHCP), and if so defers rather than restarting that activation. This is capped at two deferrals in a row. The `need-auth` state (60) is never deferred: on these Pis it is how a handshake timeout leads into the `no-secrets` failure that recovery exists to break.
@@ -298,7 +298,9 @@ On a Pi with several saved networks, the connection carrying the SSID the daemon
 
 **Recovery aims at the last access point that worked.** pi-helper follows which access point (BSSID) the Pi is on. Once it has stayed on one for 2 minutes, that AP counts as known to work, and a brief stay on another (a roam that drops it within seconds, or an association whose handshake fails) doesn't replace it. Each attempt first brings the preferred connection up on that AP only (`nmcli connection up id <name> ap <bssid>`), then, if that fails, the usual way, letting NetworkManager pick any AP. Aiming applies to that one activation: the saved connection is not changed, so the Pi still roams normally afterwards. This is for Pis that can hear an AP which looks stronger but can't hold them. In the field, a Pi roamed off its working AP onto ones that failed the 4-way handshake (`reason=15`) or dropped it within 34 s (`reason=34`), and a plain `connection up` lets wpa_supplicant make the same choice again. Requires `iw` (for the BSSID); without it, recovery works as before.
 
-**An activation that is getting its address is not thrown away.** When `nmcli` gives up waiting, NetworkManager carries on activating, and starting the next candidate would replace that activation. So if NetworkManager is past association and getting an address (device states 70 and 80, `ip-config` and `ip-check`), the attempt waits for it, within `--wifi-recovery-timeout`, instead of moving on. Over a lossy link DHCP alone can take most of a minute: in the field, a Pi stayed associated for 45 s without getting an address, until NetworkManager gave up on the activation.
+The known-good AP is held in memory only: it is lost when pi-helper restarts (the AP the Pi is on at start counts, timed from the start), and it is replaced only by another stay of 2 minutes. It is not dropped when aimed tries at it fail; each such attempt costs one share of the timeout before the plain try. Roams are seen at the monitor's poll interval (default 30s), since they fire no netlink event, so a stay is timed from the first poll that sees it, and one shorter than a poll may not be seen at all.
+
+**An activation that is getting its address is not thrown away.** When `nmcli` gives up waiting, NetworkManager carries on activating, and starting the next candidate would replace that activation. So if NetworkManager is past association and getting an address (device states 70, 80 and 90: `ip-config`, `ip-check` and `secondaries`), the attempt waits for it, within `--wifi-recovery-timeout`, instead of moving on. Over a lossy link DHCP alone can take most of a minute: in the field, a Pi stayed associated for 45 s without getting an address, until NetworkManager gave up on the activation.
 
 ### Verifying on the device
 
@@ -317,6 +319,16 @@ sudo iw dev wlan0 get power_save
 # Confirm autoconnect-retries is infinite (0)
 nmcli -t -f connection.autoconnect-retries connection show <connection-name>
 # Expected: connection.autoconnect-retries:0
+
+# The access point the Pi is on (empty without iw)
+grep BSSID /run/pi-helper.env
+# Expected: NETWORK_WIFI_BSSID=<bssid>
+
+# Aimed recovery
+journalctl -u pi-helper --no-pager | grep -E 'access point|bssid'
+# Expected: wifi: left access point <bssid> after <stay>; recovery will aim there first
+#           wifi: trying "<conn>" on the last access point that worked, <bssid>
+#           network: state changed: bssid: <old> → <new>   (a roam)
 ```
 
 Note: this setting is applied at runtime, not persisted in firmware. It is re-applied every time pi-helper starts, so it survives reboots as long as pi-helper is enabled as a systemd service.
@@ -340,18 +352,18 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | File | Lines | Purpose |
 |------|-------|---------|
 | `daemon/daemon_test.go` | 1718 | Daemon + wifi recovery tests |
-| `daemon/daemon.go` | 1049 | Main daemon loop, wifi recovery |
+| `daemon/daemon.go` | 1071 | Main daemon loop, wifi recovery |
 | `network/monitor_test.go` | 845 | Monitor tests |
-| `network/monitor.go` | 626 | Network state monitoring |
+| `network/monitor.go` | 621 | Network state monitoring |
 | `daemon/recovery_settle_test.go` | 381 | Recovery: reconnect flickers, backoff after success, stale updates |
-| `daemon/aimed_recovery_test.go` | 290 | Recovery: aiming at the last good AP, waiting for an address |
+| `daemon/aimed_recovery_test.go` | 368 | Recovery: aiming at the last good AP, waiting for an address |
 | `wifi/nmconnections_test.go` | 278 | NetworkManager wrapper tests |
 | `daemon/replay_test.go` | 228 | Replays a real outage; fixture leak guard |
 | `daemon/recovery_edges_test.go` | 224 | Recovery: stale results, no-hardware gaps, live state |
 | `daemon/recovery_cycle_test.go` | 218 | Recovery cycle edge cases |
-| `wifi/nmconnections.go` | 233 | NetworkManager (nmcli) wrappers |
+| `wifi/nmconnections.go` | 237 | NetworkManager (nmcli) wrappers |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
-| `network/ssid_test.go` | 240 | SSID lookup order, timeout, warning |
+| `network/ssid_test.go` | 334 | SSID and BSSID lookup, timeout, warning; roams as updates |
 | `daemon/run_loop_test.go` | 186 | Drives Run's recovery loop with a fake network |
 | `network/state_test.go` | 177 | State type tests |
 | `network/netlink_linux.go` | 150 | Linux netlink implementation |

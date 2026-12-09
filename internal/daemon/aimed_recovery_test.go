@@ -30,17 +30,26 @@ type aimNM struct {
 	mu      sync.Mutex
 	conns   []string
 	ssids   map[string]string
-	upErr   map[string]error // by upTry.String()
+	upErr   map[string]error // by tryKey
 	calls   []string
 	states  []int // WifiDeviceState results, the last repeats
 	noAimFn bool
 }
 
+// tryKey names a try in the fake's records: the connection, then " on " and
+// the BSSID if aimed.
+func tryKey(t upTry) string {
+	if t.bssid == "" {
+		return t.conn
+	}
+	return t.conn + " on " + t.bssid
+}
+
 func (n *aimNM) record(t upTry) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.calls = append(n.calls, t.String())
-	return n.upErr[t.String()]
+	n.calls = append(n.calls, tryKey(t))
+	return n.upErr[tryKey(t)]
 }
 
 func (n *aimNM) funcs() *NMFuncs {
@@ -229,7 +238,7 @@ func TestAimedRecovery_WaitsForAnAddressRatherThanStartingOver(t *testing.T) {
 		conns:  []string{homeConn, "Hotspot"},
 		ssids:  map[string]string{homeConn: "example.net", "Hotspot": "phone"},
 		upErr:  map[string]error{homeConn + " on " + apGood: errors.New("Error: Timeout expired (45 seconds)")},
-		states: []int{70, 70, 70, 80, 100},
+		states: []int{70, 70, 70, 80, 90, 100},
 	}
 	d, buf := newAimDaemonWithLog(t, n)
 	if err := d.recoverWifiPreferring(ctx, "example.net", apGood); err != nil {
@@ -240,6 +249,77 @@ func TestAimedRecovery_WaitsForAnAddressRatherThanStartingOver(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "waiting for an address") {
 		t.Errorf("log should say it is waiting for an address:\n%s", buf)
+	}
+}
+
+// TestAimedRecovery_SecondariesIsStillWaitedOut: every activation passes
+// through secondaries (90) on its way to activated, with its address already
+// set. A poll that lands there must not start the next candidate.
+func TestAimedRecovery_SecondariesIsStillWaitedOut(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	n := &aimNM{
+		conns:  []string{homeConn, "Hotspot"},
+		ssids:  map[string]string{homeConn: "example.net", "Hotspot": "phone"},
+		upErr:  map[string]error{homeConn + " on " + apGood: errors.New("timeout")},
+		states: []int{90, 90, 100},
+	}
+	d, buf := newAimDaemonWithLog(t, n)
+	if err := d.recoverWifiPreferring(ctx, "example.net", apGood); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	if !equalStrings(n.calls, []string{homeConn + " on " + apGood}) {
+		t.Errorf("activations = %v, want only the aimed one", n.calls)
+	}
+	// Only the device state was seen, so the log must not claim which
+	// connection or AP it came up on.
+	if strings.Contains(buf.String(), "brought up connection") {
+		t.Errorf("log credits the try with the connection:\n%s", buf)
+	}
+	if !strings.Contains(buf.String(), "came up while waiting for an address") {
+		t.Errorf("log should say it came up while waiting:\n%s", buf)
+	}
+}
+
+// TestAimedRecovery_LearnsTheAPItStartsOn: pi-helper (re)started while the
+// Pi was on an AP, and it stayed there until the link dropped. Run takes the
+// first state without applyState; it must still be learned.
+func TestAimedRecovery_LearnsTheAPItStartsOn(t *testing.T) {
+	ctx := context.Background()
+	n := &aimNM{conns: []string{homeConn}, ssids: map[string]string{homeConn: "example.net"}}
+	d, clk := newAimDaemon(t, n)
+
+	// As Run starts.
+	d.lastState = onAPState(apGood)
+	d.lastWifiStatus = d.lastState.WifiStatus
+	d.noteInitialState()
+
+	clk.advance(3 * time.Hour)
+	update(ctx, d, offline)
+
+	if d.lastWifiSSID != "example.net" {
+		t.Errorf("lastWifiSSID = %q, want the network it started on", d.lastWifiSSID)
+	}
+	if got := d.preferredBSSID(); got != apGood {
+		t.Fatalf("preferredBSSID() = %q, want the AP it started on, %q", got, apGood)
+	}
+	if err := runAttempt(t, ctx, d); err != nil {
+		t.Fatalf("attempt: %v", err)
+	}
+	if want := []string{homeConn + " on " + apGood}; !equalStrings(n.calls, want) {
+		t.Errorf("activations = %v, want %v", n.calls, want)
+	}
+}
+
+func TestAimedRecovery_RoamIsLogged(t *testing.T) {
+	ctx := context.Background()
+	n := &aimNM{conns: []string{homeConn}, ssids: map[string]string{homeConn: "example.net"}}
+	d, buf := newAimDaemonWithLog(t, n)
+	d.lastWifiStatus = network.WifiStatusConnected
+	update(ctx, d, onAPState(apGood))
+	update(ctx, d, onAPState(apStronger))
+	if want := "bssid: " + apGood + " → " + apStronger; !strings.Contains(buf.String(), want) {
+		t.Errorf("log should show the roam (%q):\n%s", want, buf)
 	}
 }
 

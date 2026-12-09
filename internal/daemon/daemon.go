@@ -92,6 +92,16 @@ type heldCycle struct {
 	until    time.Time // a drop before this resumes the cycle
 }
 
+// NetworkManager device states an activation passes through once associated:
+// ip-config, ip-check and secondaries (every activation passes through it,
+// even with no secondary connections), then activated.
+const (
+	nmStateIPConfig    = 70
+	nmStateIPCheck     = 80
+	nmStateSecondaries = 90
+	nmStateActivated   = 100
+)
+
 // nmActivating reports whether an NM device state is part of an activation in
 // progress: prepare (40), config (50), ip-config (70), ip-check (80) or
 // secondaries (90). need-auth (60) is excluded on purpose: on these Pis it is
@@ -99,7 +109,7 @@ type heldCycle struct {
 // exists to break.
 func nmActivating(state int) bool {
 	switch state {
-	case 40, 50, 70, 80, 90:
+	case 40, 50, nmStateIPConfig, nmStateIPCheck, nmStateSecondaries:
 		return true
 	}
 	return false
@@ -203,6 +213,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	// Write initial state
 	d.lastState = d.monitor.State()
 	d.lastWifiStatus = d.lastState.WifiStatus
+	d.noteInitialState()
 	d.writeState(d.lastState)
 
 	d.applyWifiConfig()
@@ -273,9 +284,9 @@ type upTry struct{ conn, bssid string }
 
 func (t upTry) String() string {
 	if t.bssid == "" {
-		return t.conn
+		return strconv.Quote(t.conn)
 	}
-	return t.conn + " on " + t.bssid
+	return strconv.Quote(t.conn) + " on " + t.bssid
 }
 
 // recoverWifiPreferring is recoverWifi with the preferred SSID and access
@@ -325,33 +336,30 @@ func (d *Daemon) recoverWifiPreferring(ctx context.Context, preferSSID, preferBS
 		}
 		err := connectionUpWithin(ctx, up, try.conn, len(tries)-i)
 		if err != nil && d.waitForAddress(ctx, nm) {
-			d.logger.Printf("wifi: %s: associated and got an address after nmcli stopped waiting", try)
-			err = nil
+			// Only the device state was watched: what finished may be
+			// NM's autoconnect or an earlier activation, not this try,
+			// so don't credit it with the connection or the AP.
+			d.logger.Printf("wifi: came up while waiting for an address after trying %s", try)
+			return nil
 		}
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", try, err))
 			continue
 		}
-		d.logger.Printf("wifi: brought up connection %s", strconv.Quote(try.conn)+onAP(try.bssid))
+		d.logger.Printf("wifi: brought up connection %s", try)
 		return nil
 	}
 	return fmt.Errorf("all wifi connections failed: %s", strings.Join(errs, "; "))
 }
 
-func onAP(bssid string) string {
-	if bssid == "" {
-		return ""
-	}
-	return " on " + bssid
-}
-
 // waitForAddress is called when a "connection up" has returned an error. If
-// NetworkManager is still getting an address for the connection (ip-config or
-// ip-check: associated, DHCP under way), the next candidate's "connection up"
-// would throw that progress away, and on a lossy link DHCP alone can take
-// most of a minute (field data: associated for 45 s with no address, until NetworkManager gave up). So it
-// waits, within the attempt's deadline, for the activation to finish. It
-// reports whether it did.
+// NetworkManager is still getting an address for the connection (ip-config,
+// ip-check or secondaries: associated, DHCP under way or done), the next
+// candidate's "connection up" would throw that progress away, and on a lossy
+// link DHCP alone can take most of a minute (field data: associated for 45 s
+// with no address, until NetworkManager gave up). So it waits, within the
+// attempt's deadline, for the activation to finish. It reports whether it
+// did.
 func (d *Daemon) waitForAddress(ctx context.Context, nm NMFuncs) bool {
 	if nm.WifiDeviceState == nil {
 		return false
@@ -364,7 +372,7 @@ func (d *Daemon) waitForAddress(ctx context.Context, nm NMFuncs) bool {
 			return false
 		case st == nmStateActivated:
 			return true
-		case st != 70 && st != 80:
+		case st != nmStateIPConfig && st != nmStateIPCheck && st != nmStateSecondaries:
 			return false
 		}
 		if !logged {
@@ -378,9 +386,6 @@ func (d *Daemon) waitForAddress(ctx context.Context, nm NMFuncs) bool {
 		}
 	}
 }
-
-// nmStateActivated is NetworkManager's device state once fully connected.
-const nmStateActivated = 100
 
 // connectionUpWithin runs up for conn with an equal share of ctx's remaining
 // time among the `left` candidates still to try, so a slow first candidate
@@ -481,6 +486,9 @@ func (d *Daemon) logStateTransition(newState network.State) {
 	if old.WifiSSID != newState.WifiSSID {
 		parts = append(parts, fmt.Sprintf("ssid: %s → %s", old.WifiSSID, newState.WifiSSID))
 	}
+	if old.WifiBSSID != newState.WifiBSSID {
+		parts = append(parts, fmt.Sprintf("bssid: %s → %s", old.WifiBSSID, newState.WifiBSSID))
+	}
 	if old.Type != newState.Type {
 		parts = append(parts, fmt.Sprintf("type: %s → %s", old.Type, newState.Type))
 	}
@@ -507,9 +515,23 @@ func (d *Daemon) rememberWifiSSID(state network.State) {
 	}
 }
 
+// noteInitialState learns from the state the daemon starts with, which
+// doesn't pass through applyState. Without it, a Pi already associated when
+// pi-helper (re)starts would never learn its network or access point if it
+// stayed there until the link dropped.
+func (d *Daemon) noteInitialState() {
+	d.rememberWifiSSID(d.lastState)
+	d.noteBSSID(d.lastState)
+}
+
 // noteBSSID follows which access point the Pi is on. When it leaves one (a
 // roam, or the link dropping) after staying at least stableBSSIDAfter, that
-// AP becomes the one recovery aims at.
+// AP becomes the one recovery aims at. It is held in memory only, and is
+// replaced only by another such stay.
+//
+// A roam fires no netlink event, so stays are seen at the monitor's poll
+// interval: a stay is timed from the first poll that sees it, and a stay
+// shorter than one poll may not be seen at all.
 func (d *Daemon) noteBSSID(st network.State) {
 	bssid := st.WifiBSSID
 	if st.WifiStatus != network.WifiStatusConnected {

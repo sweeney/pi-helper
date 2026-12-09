@@ -53,6 +53,7 @@ type NetworkState struct {
     Gateway    string
     WifiStatus string // "connected", "disconnected", "no-hardware"
     WifiSSID   string
+    WifiBSSID  string // the access point's MAC (from iw; iwgetid gives none)
     Host       string // system hostname
 }
 
@@ -77,7 +78,7 @@ type EnvWriter interface {
 - Polling backup every 30 seconds (configurable)
 - Determines primary interface by: has default route > has IP > link up
 - Wifi detection via interface name (wlan*) and wireless extensions
-- SSID detection via `iw dev <if> link`, falling back to `iwgetid` (not `wpa_cli`, which can't get replies under `PrivateTmp`; see issue #9)
+- SSID and BSSID detection via `iw dev <if> link`, falling back to `iwgetid` for the SSID only (not `wpa_cli`, which can't get replies under `PrivateTmp`; see issue #9)
 - Hostname via `os.Hostname` (portable across all build targets, unlike netlink)
 
 ### 2. Env Writer
@@ -98,6 +99,7 @@ NETWORK_IP=192.168.x.x
 NETWORK_GATEWAY=192.168.x.1
 NETWORK_WIFI_STATUS=connected|disconnected|no-hardware
 NETWORK_WIFI_SSID=MyNetwork
+NETWORK_WIFI_BSSID=02:00:00:00:00:01
 NETWORK_HOST=raspberrypi
 ```
 

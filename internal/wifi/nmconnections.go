@@ -187,7 +187,11 @@ func connectionUp(ctx context.Context, connName, bssid string) error {
 	args := connectionUpArgs(connName, bssid, connectionUpWait(ctx, time.Now()))
 	out, err := exec.CommandContext(ctx, "nmcli", args...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("nmcli %s: %w: %s", strings.Join(args[2:], " "), err, out)
+		what := strconv.Quote(connName)
+		if bssid != "" {
+			what += " ap " + bssid
+		}
+		return fmt.Errorf("nmcli connection up %s: %w: %s", what, err, out)
 	}
 	return nil
 }

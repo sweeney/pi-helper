@@ -275,10 +275,17 @@ func (m *Monitor) poll() {
 	m.mu.Unlock()
 
 	if changed {
-		m.logger.Printf("state changed: %s/%s → %s/%s (wifi: %s → %s, ip: %s → %s)",
+		// A roam changes only the access point: say so, or the line
+		// would read as a change to nothing.
+		var link string
+		if oldState.WifiSSID != newState.WifiSSID || oldState.WifiBSSID != newState.WifiBSSID {
+			link = fmt.Sprintf(", ssid: %s → %s, bssid: %s → %s",
+				oldState.WifiSSID, newState.WifiSSID, oldState.WifiBSSID, newState.WifiBSSID)
+		}
+		m.logger.Printf("state changed: %s/%s → %s/%s (wifi: %s → %s, ip: %s → %s%s)",
 			oldState.Status, oldState.Type, newState.Status, newState.Type,
 			oldState.WifiStatus, newState.WifiStatus,
-			oldState.IP, newState.IP)
+			oldState.IP, newState.IP, link)
 	}
 
 	if changed {
@@ -482,12 +489,6 @@ func (m *Monitor) detectWifiHardware() bool {
 	return false
 }
 
-// getWifiSSID attempts to get the current wifi SSID.
-func (m *Monitor) getWifiSSID(ifname string) string {
-	ssid, _ := m.getWifiLink(ifname)
-	return ssid
-}
-
 // getWifiLink attempts to get the current wifi SSID, and the BSSID (the
 // access point's MAC) when the tool reports it.
 //
@@ -551,22 +552,16 @@ func (m *Monitor) lookup(name string, args ...string) (string, error) {
 	return string(output), nil
 }
 
-// parseIwLinkSSID extracts the SSID from `iw dev <if> link` output, which
-// reads "Not connected." when not associated.
+// parseIwLink extracts the SSID and the BSSID from `iw dev <if> link`, whose
+// first line is "Connected to <bssid> (on <if>)" when associated, and which
+// reads "Not connected." when not. The BSSID is returned lower case, as
+// NetworkManager and wpa_supplicant print it.
 //
 // iw prints the SSID escaped (print_ssid_escaped in iw's util.c): in the C
 // locale every byte that isn't printable ASCII, every backslash, and a space
 // at either end becomes \xNN. Since a backslash is always escaped itself,
 // this is reversed exactly, giving the raw bytes iwgetid and NetworkManager
 // report, which rememberWifiSSID's preferred-network match depends on.
-func parseIwLinkSSID(output string) string {
-	ssid, _ := parseIwLink(output)
-	return ssid
-}
-
-// parseIwLink extracts the SSID and the BSSID from `iw dev <if> link`, whose
-// first line is "Connected to <bssid> (on <if>)" when associated. The BSSID
-// is returned lower case, as NetworkManager and wpa_supplicant print it.
 func parseIwLink(output string) (ssid, bssid string) {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimLeft(line, " \t")
