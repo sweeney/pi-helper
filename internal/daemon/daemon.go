@@ -28,6 +28,16 @@ type Config struct {
 	RecoveryTimeout   time.Duration               // Deadline for one recovery attempt; Validate requires > 0 (internally, 0 means only nmcli's own wait)
 	RecoveryFunc      func(context.Context) error // Called to recover wifi; nil derives the connection from NetworkManager
 	NMFuncs           *NMFuncs                    // NM operations; nil uses real nmcli
+
+	// WifiRecoveryMinDelay is the least time after a drop before an attempt,
+	// for a resumed cycle too, unless NetworkManager has given up with
+	// no-secrets (then the attempt is made at once). Capped at
+	// WifiRecoveryDelay. 0 means no minimum.
+	WifiRecoveryMinDelay time.Duration
+	// WifiRecoveryNoSecretsRetry is the wait after an attempt that failed
+	// for want of secrets (a failed handshake), in place of the doubling
+	// backoff. 0 backs off as for any other failure.
+	WifiRecoveryNoSecretsRetry time.Duration
 }
 
 // NMFuncs allows injecting NetworkManager operations for testing.
@@ -43,6 +53,10 @@ type NMFuncs struct {
 	// WifiDeviceState returns NM's numeric state for the wifi device (e.g.
 	// 50 = configuring). Nil skips the "NM is mid-activation" check.
 	WifiDeviceState func(ctx context.Context) (int, error)
+	// GaveUpNoSecrets reports whether NM's last activation of the wifi
+	// device since `since` failed with no-secrets, with none started after
+	// it. Nil skips the check, so every drop waits the usual delay.
+	GaveUpNoSecrets func(ctx context.Context, since time.Time) (bool, error)
 
 	// Power save, applied at start-up. Nil WirelessInterfaces skips it.
 	WirelessInterfaces func() ([]string, error)
@@ -76,6 +90,32 @@ const maxActivatingDeferrals = 2
 // delay.
 const reconnectSettle = 30 * time.Second
 
+// noSecretsLookback is how far back, from when pi-helper sees a drop, the
+// check for NetworkManager's no-secrets failure reads its log. The failure
+// usually comes first: in the field, NM failed 6 s before the monitor saw the
+// link go (a poll can take up to --poll-interval).
+const noSecretsLookback = 2 * time.Minute
+
+// noSecretsCheckTimeout bounds that check.
+const noSecretsCheckTimeout = 10 * time.Second
+
+// maxNoSecretsRetries caps the short, fixed retries after no-secrets failures
+// in one cycle. Past it they back off like any other failure, so a password
+// that really is wrong doesn't mean an attempt every few seconds for ever.
+const maxNoSecretsRetries = 5
+
+// errNMStillTrying means the check made on a drop found NetworkManager had
+// not given up with no-secrets, so it is still handling the drop itself and
+// the attempt waits its usual time.
+var errNMStillTrying = errors.New("NetworkManager has not given up")
+
+// dropCheck is the check, made as soon as a drop is seen, for whether
+// NetworkManager has already given up with no-secrets.
+type dropCheck struct {
+	since time.Time // read NM's log from here
+	due   time.Time // when the attempt is due if NM has not given up
+}
+
 // stableBSSIDAfter is how long the Pi must stay on one access point before
 // recovery treats it as known to work. A roam that never completes, or one to
 // an AP that drops the Pi again within seconds, shouldn't replace it.
@@ -87,9 +127,10 @@ var addressPollInterval = 2 * time.Second
 
 // heldCycle is a recovery cycle set aside by a reconnection that may not last.
 type heldCycle struct {
-	attempts int       // attempts the cycle had made
-	due      time.Time // when its next attempt was due; zero if none was armed
-	until    time.Time // a drop before this resumes the cycle
+	attempts  int       // attempts the cycle had made
+	noSecrets int       // of those, failures retried at the fixed no-secrets delay
+	due       time.Time // when its next attempt was due; zero if none was armed
+	until     time.Time // a drop before this resumes the cycle
 }
 
 // NetworkManager device states an activation passes through once associated:
@@ -124,6 +165,12 @@ func (c Config) Validate() error {
 	if c.WifiRecoveryMax <= 0 {
 		return fmt.Errorf("wifi recovery max delay must be > 0, got %v", c.WifiRecoveryMax)
 	}
+	if c.WifiRecoveryMinDelay < 0 {
+		return fmt.Errorf("wifi recovery min delay must be >= 0, got %v", c.WifiRecoveryMinDelay)
+	}
+	if c.WifiRecoveryNoSecretsRetry < 0 {
+		return fmt.Errorf("wifi recovery no-secrets retry must be >= 0, got %v", c.WifiRecoveryNoSecretsRetry)
+	}
 	if c.RecoveryTimeout <= 0 {
 		return fmt.Errorf("wifi recovery timeout must be > 0, got %v", c.RecoveryTimeout)
 	}
@@ -142,6 +189,9 @@ func DefaultConfig() Config {
 		WifiRecoveryDelay: 60 * time.Second,
 		WifiRecoveryMax:   10 * time.Minute,
 		RecoveryTimeout:   2 * time.Minute,
+
+		WifiRecoveryMinDelay:       15 * time.Second,
+		WifiRecoveryNoSecretsRetry: 15 * time.Second,
 	}
 }
 
@@ -163,6 +213,9 @@ type Daemon struct {
 	recoveryGen       int              // numbers recovery cycles; resetRecoveryCycle starts a new one
 	inFlightGen       int              // the cycle the running attempt belongs to
 	recoveryDue       time.Time        // when the armed timer fires; zero when none is armed
+	noSecretsRetries  int              // failures this cycle retried at the fixed no-secrets delay
+	dropCheck         *dropCheck       // the armed timer is for a drop check, not an attempt
+	dropCheckInFlight *dropCheck       // the running "attempt" is that check
 	lastAttemptOK     bool             // the last attempt to finish reported success
 	held              *heldCycle       // cycle set aside by a recent reconnection
 	curBSSID          string           // the AP the Pi is on now ("" when not associated or unknown)
@@ -322,10 +375,10 @@ func (d *Daemon) recoverWifiPreferring(ctx context.Context, preferSSID, preferBS
 		tries = append(tries, upTry{conn: conn})
 	}
 
-	var errs []string
+	var errs triesError
 	for i, try := range tries {
 		if err := ctx.Err(); err != nil {
-			errs = append(errs, fmt.Sprintf("%s: not tried: %v", try, err))
+			errs = append(errs, fmt.Errorf("%s: not tried: %w", try, err))
 			continue
 		}
 		up := nm.ConnectionUp
@@ -343,14 +396,28 @@ func (d *Daemon) recoverWifiPreferring(ctx context.Context, preferSSID, preferBS
 			return nil
 		}
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", try, err))
+			errs = append(errs, fmt.Errorf("%s: %w", try, err))
 			continue
 		}
 		d.logger.Printf("wifi: brought up connection %s", try)
 		return nil
 	}
-	return fmt.Errorf("all wifi connections failed: %s", strings.Join(errs, "; "))
+	return errs
 }
+
+// triesError is an attempt's failure: each try's error, kept so errors.Is
+// can find what they wrap (wifi.ErrNoSecrets for one).
+type triesError []error
+
+func (e triesError) Error() string {
+	msgs := make([]string, len(e))
+	for i, err := range e {
+		msgs[i] = err.Error()
+	}
+	return "all wifi connections failed: " + strings.Join(msgs, "; ")
+}
+
+func (e triesError) Unwrap() []error { return e }
 
 // waitForAddress is called when a "connection up" has returned an error. If
 // NetworkManager is still getting an address for the connection (ip-config,
@@ -597,7 +664,7 @@ func (d *Daemon) handleWifiRecovery(ctx context.Context, state network.State) <-
 		// must not wipe it.
 		held := d.held
 		if d.wifiRecoveryTimer != nil || d.recoveryAttempts > 0 {
-			held = &heldCycle{attempts: d.failedAttempts(), due: d.recoveryDue, until: d.clock().Add(reconnectSettle)}
+			held = &heldCycle{attempts: d.failedAttempts(), noSecrets: d.noSecretsRetries, due: d.cycleDue(), until: d.clock().Add(reconnectSettle)}
 		}
 		if d.wifiRecoveryTimer != nil {
 			d.logger.Printf("wifi: reconnected, holding recovery for %v in case it drops again", reconnectSettle)
@@ -634,7 +701,9 @@ func (d *Daemon) handleWifiRecovery(ctx context.Context, state network.State) <-
 		if held != nil {
 			return d.resumeRecovery(held)
 		}
-		return d.armRecovery("disconnected")
+		delay := d.afterDrop(d.recoveryDelay())
+		d.logger.Printf("wifi: disconnected, will attempt recovery in %v", delay)
+		return d.armAfterDrop(delay)
 
 	case !d.recoveryAfterDrop && state.Status == network.StatusConnected:
 		// Recovery armed only because the host was offline; another link
@@ -668,6 +737,7 @@ func (d *Daemon) handleWifiRecovery(ctx context.Context, state network.State) <-
 func (d *Daemon) resetRecoveryCycle() {
 	d.recoveryGen++
 	d.recoveryAttempts = 0
+	d.noSecretsRetries = 0
 	d.recoveryAfterDrop = false
 	d.recoveryParked = false
 	d.activatingDefers = 0
@@ -712,20 +782,65 @@ func (d *Daemon) takeHeld() *heldCycle {
 // attempts that actually failed. The second covers a cycle whose last attempt
 // succeeded: its follow-up timer was armed at the doubled delay, but a fresh
 // cycle would have waited only the first one.
+//
+// Either way it is no sooner than the minimum delay after the drop: an
+// attempt at once raced wpa_supplicant's own reconnection (field data: NM
+// replaced that activation, the handshake then failed, and the outage was
+// partly pi-helper's doing). The exception is NetworkManager having given
+// up with no-secrets, found by the check armAfterDrop arranges.
 func (d *Daemon) resumeRecovery(held *heldCycle) <-chan time.Time {
 	d.recoveryAttempts = held.attempts
-	delay := d.recoveryDelayAfter(held.attempts)
+	d.noSecretsRetries = held.noSecrets
+	delay := d.recoveryDelayAfter(held.attempts - held.noSecrets)
 	if !held.due.IsZero() {
 		delay = min(delay, max(held.due.Sub(d.clock()), 0))
 	}
+	delay = d.afterDrop(delay)
 	d.logger.Printf("wifi: disconnected again within %v of reconnecting, resuming recovery: next attempt in %v", reconnectSettle, delay.Round(time.Second))
-	return d.armRecoveryIn(delay)
+	return d.armAfterDrop(delay)
+}
+
+// afterDrop applies the minimum delay after a drop to delay. The minimum is
+// capped at WifiRecoveryDelay, so a shorter configured delay is kept.
+func (d *Daemon) afterDrop(delay time.Duration) time.Duration {
+	return max(delay, min(d.config.WifiRecoveryMinDelay, d.config.WifiRecoveryDelay))
+}
+
+// armAfterDrop arms the attempt after a drop for delay from now. If
+// NetworkManager can be asked whether it has given up with no-secrets, the
+// timer fires at once for that check instead, and the attempt is made then
+// if it has, or at the time it was due if not. Once NetworkManager has given
+// up, nothing happens until something activates the connection, so the wait
+// would only make the outage longer (field data: drops of 59-83 s, of which
+// 60 s was the wait).
+func (d *Daemon) armAfterDrop(delay time.Duration) <-chan time.Time {
+	if d.nmFuncs().GaveUpNoSecrets == nil {
+		return d.armRecoveryIn(delay)
+	}
+	now := d.clock()
+	ch := d.armRecoveryIn(0)
+	d.dropCheck = &dropCheck{since: now.Add(-noSecretsLookback), due: now.Add(delay)}
+	return ch
+}
+
+// cycleDue is when the cycle's next attempt is due: when the timer fires, or
+// when the attempt behind a pending or running drop check is due. Zero if
+// none is armed.
+func (d *Daemon) cycleDue() time.Time {
+	switch {
+	case d.dropCheck != nil:
+		return d.dropCheck.due
+	case d.dropCheckInFlight != nil && d.recoveryInFlight && d.inFlightGen == d.recoveryGen:
+		return d.dropCheckInFlight.due
+	}
+	return d.recoveryDue
 }
 
 // recoveryDelay is the wait before the next attempt: WifiRecoveryDelay for
-// the first, doubling per failed attempt up to WifiRecoveryMax.
+// the first, doubling per failed attempt up to WifiRecoveryMax. Failures
+// retried at the fixed no-secrets delay don't double it.
 func (d *Daemon) recoveryDelay() time.Duration {
-	return d.recoveryDelayAfter(d.recoveryAttempts)
+	return d.recoveryDelayAfter(d.recoveryAttempts - d.noSecretsRetries)
 }
 
 // recoveryDelayAfter is the wait before the next attempt once n have failed.
@@ -752,7 +867,8 @@ func (d *Daemon) armRecovery(why string) <-chan time.Time {
 	return d.armRecoveryIn(delay)
 }
 
-// armRecoveryIn (re)starts the recovery timer for delay, without logging.
+// armRecoveryIn (re)starts the recovery timer for delay, without logging. The
+// timer is for an attempt: any drop check pending is dropped.
 func (d *Daemon) armRecoveryIn(delay time.Duration) <-chan time.Time {
 	d.stopRecoveryTimer()
 	d.wifiRecoveryTimer = time.NewTimer(delay)
@@ -775,6 +891,9 @@ func (d *Daemon) wantsRecovery() bool {
 func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-chan time.Time) {
 	d.wifiRecoveryTimer = nil
 	d.recoveryDue = time.Time{}
+	// Taken now: a timer armed below (stopRecoveryTimer included) clears it.
+	check := d.dropCheck
+	d.dropCheck = nil
 
 	// Never nudge a link that is already up: "connection up" on an active
 	// connection re-activates it, dropping it briefly. Nor idle wifi once
@@ -813,6 +932,11 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 	d.recoveryInFlight = true
 	d.lastAttemptOK = false
 	d.inFlightGen = d.recoveryGen
+	d.dropCheckInFlight = check
+	var gaveUp func(context.Context, time.Time) (bool, error)
+	if check != nil {
+		gaveUp = d.nmFuncs().GaveUpNoSecrets
+	}
 
 	recoveryFn := d.config.RecoveryFunc
 	if recoveryFn == nil {
@@ -840,7 +964,19 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 			attemptCtx, cancel = context.WithTimeout(ctx, timeout)
 			defer cancel()
 		}
-		if deviceState != nil {
+		if gaveUp != nil {
+			// The drop check: attempt now only if NM has given up.
+			cctx, cancel := context.WithTimeout(attemptCtx, noSecretsCheckTimeout)
+			ok, err := gaveUp(cctx, check.since)
+			cancel()
+			if err != nil {
+				return fmt.Errorf("%w (could not tell: %v)", errNMStillTrying, err)
+			}
+			if !ok {
+				return errNMStillTrying
+			}
+			logger.Printf("wifi: NetworkManager has given up (no-secrets), not waiting")
+		} else if deviceState != nil {
 			if st, err := deviceState(attemptCtx); err == nil && nmActivating(st) {
 				return fmt.Errorf("%w (state %d)", errNMActivating, st)
 			}
@@ -867,7 +1003,11 @@ func (d *Daemon) beginRecovery(ctx context.Context) (run func() error, next <-ch
 // Nothing is armed once wifi is no longer wanted or the daemon is stopping.
 func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time {
 	d.recoveryInFlight = false
+	check := d.dropCheckInFlight
+	d.dropCheckInFlight = nil
 	succeeded := false
+	var retryIn time.Duration // > 0: the next attempt's wait, in place of the backoff
+	var dueAt time.Time       // non-zero: the next attempt is due then
 	switch {
 	case d.inFlightGen != d.recoveryGen:
 		// The cycle this attempt belonged to has ended (wifi came back, or
@@ -882,11 +1022,33 @@ func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time
 		}
 		d.activatingDefers++
 		d.logger.Printf("wifi: %v, deferring recovery", err)
+	case errors.Is(err, errNMStillTrying):
+		// Not an attempt either: the check found NM still handling the
+		// drop, so the attempt keeps the time it was due.
+		if d.recoveryAttempts > 0 {
+			d.recoveryAttempts--
+		}
+		if err != errNMStillTrying {
+			d.logger.Printf("wifi: %v", err)
+		}
+		if check != nil {
+			dueAt = check.due
+		}
 	case errors.Is(err, ErrNoWifiConnections):
 		d.logger.Printf("wifi: recovery failed: %v; not retrying until wifi changes", err)
 		d.recoveryParked = true
 		d.stopRecoveryTimer()
 		return nil
+	case err != nil && errors.Is(err, wifi.ErrNoSecrets) && d.config.WifiRecoveryNoSecretsRetry > 0 &&
+		d.noSecretsRetries < maxNoSecretsRetries:
+		// The network answered but the handshake failed, often on one AP
+		// that is failing it for now. Retry soon rather than back off: in
+		// the field the third try of the same thing worked at once, after
+		// waits of 2 and 4 minutes.
+		d.activatingDefers = 0
+		d.noSecretsRetries++
+		retryIn = min(d.config.WifiRecoveryNoSecretsRetry, d.recoveryDelay())
+		d.logger.Printf("wifi: recovery failed: %v", err)
 	case err != nil:
 		d.activatingDefers = 0
 		d.logger.Printf("wifi: recovery failed: %v", err)
@@ -925,6 +1087,13 @@ func (d *Daemon) finishRecovery(ctx context.Context, err error) <-chan time.Time
 		d.logger.Printf("wifi: waiting for the link to come up; next recovery attempt in %v if it doesn't", delay)
 		return d.armRecoveryIn(delay)
 	}
+	if !dueAt.IsZero() {
+		return d.armRecoveryIn(max(dueAt.Sub(d.clock()), 0))
+	}
+	if retryIn > 0 {
+		d.logger.Printf("wifi: NetworkManager wanted secrets (a failed handshake), next recovery attempt in %v", retryIn)
+		return d.armRecoveryIn(retryIn)
+	}
 	return d.armRecovery("still disconnected")
 }
 
@@ -960,6 +1129,7 @@ func (d *Daemon) stopRecoveryTimer() {
 		d.wifiRecoveryTimer = nil
 	}
 	d.recoveryDue = time.Time{}
+	d.dropCheck = nil
 }
 
 // applyWifiConfig disables power save and ensures infinite autoconnect retries
@@ -1011,6 +1181,7 @@ func (d *Daemon) nmFuncs() NMFuncs {
 		ConnectionUp:       wifi.NMConnectionUp,
 		ConnectionUpAP:     wifi.NMConnectionUpAP,
 		WifiDeviceState:    wifi.NMWifiDeviceState,
+		GaveUpNoSecrets:    wifi.NMGaveUpNoSecrets,
 		WirelessInterfaces: wifi.WirelessInterfaces,
 		PowerSaveEnabled:   wifi.PowerSaveEnabled,
 		DisablePowerSave:   wifi.DisablePowerSave,

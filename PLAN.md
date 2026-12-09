@@ -191,6 +191,8 @@ Flags:
   --wifi-recovery-delay duration  Grace period before nudging dropped WiFi (default 60s, 0 disables)
   --wifi-recovery-max-delay duration  Longest wait between repeated recovery attempts (default 10m)
   --wifi-recovery-timeout duration    Deadline for a single recovery attempt (default 2m)
+  --wifi-recovery-min-delay duration  Least wait after a drop, unless NM has given up with no-secrets (default 15s)
+  --wifi-recovery-no-secrets-retry duration  Wait after a no-secrets failure, instead of doubling (default 15s, 0 doubles)
   --verbose                    Enable verbose logging
   --version                    Print version and exit
 ```

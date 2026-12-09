@@ -157,6 +157,14 @@ Flags:
   --wifi-recovery-timeout duration
                                Deadline for a single recovery attempt
                                (default 2m)
+  --wifi-recovery-min-delay duration
+                               Least wait after a drop before an attempt,
+                               resumed cycles included, unless NetworkManager
+                               has given up with no-secrets (default 15s)
+  --wifi-recovery-no-secrets-retry duration
+                               Wait after an attempt that failed for want of
+                               secrets, instead of doubling; 0 doubles as for
+                               other failures (default 15s)
   --verbose                    Enable verbose logging
   --version                    Print version and exit
 ```
@@ -277,16 +285,22 @@ By default NetworkManager gives up reconnecting a connection after a finite numb
 
 While running, pi-helper watches connectivity. When WiFi drops, it waits a grace period (`--wifi-recovery-delay`, default 60s; set to `0` to disable) and, if still down, runs `nmcli connection up` to nudge the connection back. If WiFi recovers on its own first, the pending recovery is put on hold, and dropped for good once the link has stayed up for 30s.
 
-**A reconnection has to last before it counts.** While NetworkManager has given up on the connection, the link can read as connected for a moment during association attempts. So a reconnection only ends the recovery cycle once it has lasted 30s. If WiFi drops again sooner, the cycle resumes where it was: the same count of failed attempts, and the next attempt when it was due (at once if that time has passed), or after the usual backoff for the failed attempts if that is sooner. An attempt that succeeded, or was still running, doesn't count towards the backoff, so a drop just after a successful recovery waits the first delay again. Before this, each flicker restarted the countdown and pushed the first attempt back (see issue #7). The 30s window is fixed, not a flag. With `--wifi-recovery-delay` shorter than 30s, the attempt that was due may already have passed when the cycle resumes, so it runs at once.
+**No wait when NetworkManager has already given up.** As soon as it sees a drop, pi-helper reads NetworkManager's journal (`journalctl -u NetworkManager`, the last 2 minutes) for the WiFi device. If its last activation failed with `no-secrets` and none has started since, NetworkManager has blocked autoconnect and will do nothing more, so the first attempt is made at once instead of after the grace period. In the field, about 35 such drops in a day each lasted 59–83 s, of which 60 s was the wait; the attempt itself took 4–15 s. The journal is read because the device state can't tell: NetworkManager moves the device from `failed` to `disconnected`, with reason `none`, within a fraction of a second, before pi-helper sees the link go. If the journal can't be read, the drop is treated as one NetworkManager is still handling (see issue #12).
+
+**Never sooner than 15s after any other drop.** While NetworkManager is still handling a drop itself, no attempt is made sooner than `--wifi-recovery-min-delay` (default 15s) after it, whether the cycle is new or resumed (below). An attempt at once raced wpa_supplicant's own reconnection: NetworkManager replaced that activation, the handshake then failed, and the outage was partly pi-helper's doing. The minimum never exceeds `--wifi-recovery-delay`, so a shorter delay is kept as set.
+
+**A reconnection has to last before it counts.** While NetworkManager has given up on the connection, the link can read as connected for a moment during association attempts. So a reconnection only ends the recovery cycle once it has lasted 30s. If WiFi drops again sooner, the cycle resumes where it was: the same count of failed attempts, and the next attempt when it was due, or after the usual backoff for the failed attempts if that is sooner, but in either case no sooner than the minimum delay after the drop (at once only if NetworkManager has given up with `no-secrets`). An attempt that succeeded, or was still running, doesn't count towards the backoff, so a drop just after a successful recovery waits the first delay again. Before this, each flicker restarted the countdown and pushed the first attempt back (see issue #7). The 30s window is fixed, not a flag. With `--wifi-recovery-delay` shorter than 30s, the attempt that was due may already have passed when the cycle resumes, so it runs after the minimum delay.
 
 **Recovery keeps trying until WiFi is back.** After each attempt, pi-helper schedules another one, doubling the wait each time (60s, 2m, 4m, 8m, then every `--wifi-recovery-max-delay`, default 10m), until WiFi has stayed connected for 30s. Each wait is counted from the end of the previous attempt, and an attempt can itself take up to `--wifi-recovery-timeout` (default 2m), so the real spacing is somewhat longer than that schedule. After a successful attempt it re-reads the monitor's live state: if WiFi is up, the cycle ends there and the env file is updated at once. If the monitor hasn't seen the link yet, a follow-up attempt stays armed as a safety net (logged as waiting for the link, not as still disconnected), because `connection up` returning 0 does not mean the link stayed up.
+
+**A failed handshake is retried soon, without doubling.** When an attempt fails because NetworkManager wanted secrets (`nmcli` exits with status 4 and says "Passwords or encryption keys are required", or gives the `no-secrets` reason "Secrets were required, but not provided"), the next attempt comes after `--wifi-recovery-no-secrets-retry` (default 15s, which also clears wpa_supplicant's 10s block on an SSID after `WRONG_KEY`), and the backoff isn't doubled. Exit status 4 alone isn't enough: `nmcli` uses it for any failed activation. The network answered, so another try soon may land on a working AP; in the field, outages of 7–8 minutes were three attempts on an AP whose handshake was failing, 2 and then 4 minutes apart, and the third worked at once. Other failures (no network found, timeouts) still double the wait, from where it was: the handshake failures don't count towards it. After five such retries in one cycle, they back off like any other failure, so a password that really is wrong doesn't mean an attempt every few seconds for ever.
 
 Each attempt runs off the main loop, so state keeps being written while `nmcli` works. Within an attempt, each `connection up` gets an equal share of the remaining `--wifi-recovery-timeout`, and `nmcli --wait` is set from that share (at most 45s), so a slow first candidate cannot starve the rest. Each saved network gets one; when recovery is aimed at an access point (below), the aimed try takes one more, so with the default 2m and three saved networks each `nmcli --wait` is about 28s rather than about 38s. Waiting for an address (below) can run past a share, up to the whole timeout. Before each attempt the daemon:
 
 - re-reads the monitor's live state, and skips the attempt if WiFi is already up: re-activating a working connection would drop it;
 - asks NetworkManager whether it is itself still activating WiFi (device states 40–90, e.g. on a slow boot or DHCP), and if so defers rather than restarting that activation. This is capped at two deferrals in a row. The `need-auth` state (60) is never deferred: on these Pis it is how a handshake timeout leads into the `no-secrets` failure that recovery exists to break.
 
-If NetworkManager has no saved WiFi connections at all, there is nothing to bring up: recovery logs it once and stops until WiFi state changes, rather than retrying for ever. A negative delay, or a zero or negative max delay or timeout, is rejected at startup (a delay of 0 disables recovery).
+If NetworkManager has no saved WiFi connections at all, there is nothing to bring up: recovery logs it once and stops until WiFi state changes, rather than retrying for ever. A negative delay, minimum delay or no-secrets retry, or a zero or negative max delay or timeout, is rejected at startup (a delay of 0 disables recovery).
 
 Recovery is also armed when the daemon starts, or WiFi hardware appears, while the host has no network at all, since no connected→disconnected transition will ever arrive in that case. That kind of recovery is called off as soon as any link (e.g. ethernet) comes up: a host on ethernet with idle WiFi is left alone. WiFi that was in use and dropped keeps being retried even if ethernet is up.
 
@@ -329,6 +343,11 @@ journalctl -u pi-helper --no-pager | grep -E 'access point|bssid'
 # Expected: wifi: left access point <bssid> after <stay>; recovery will aim there first
 #           wifi: trying "<conn>" on the last access point that worked, <bssid>
 #           network: state changed: bssid: <old> → <new>   (a roam)
+
+# Recovery timing
+journalctl -u pi-helper --no-pager | grep -E 'given up|wanted secrets'
+# Expected: wifi: NetworkManager has given up (no-secrets), not waiting
+#           wifi: NetworkManager wanted secrets (a failed handshake), next recovery attempt in 15s
 ```
 
 Note: this setting is applied at runtime, not persisted in firmware. It is re-applied every time pi-helper starts, so it survives reboots as long as pi-helper is enabled as a systemd service.
@@ -352,16 +371,17 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | File | Lines | Purpose |
 |------|-------|---------|
 | `daemon/daemon_test.go` | 1718 | Daemon + wifi recovery tests |
-| `daemon/daemon.go` | 1071 | Main daemon loop, wifi recovery |
+| `daemon/daemon.go` | 1242 | Main daemon loop, wifi recovery |
 | `network/monitor_test.go` | 845 | Monitor tests |
 | `network/monitor.go` | 621 | Network state monitoring |
+| `daemon/recovery_timing_test.go` | 434 | Recovery timing: no-secrets at once, minimum delay, short retry after a failed handshake |
 | `daemon/recovery_settle_test.go` | 381 | Recovery: reconnect flickers, backoff after success, stale updates |
 | `daemon/aimed_recovery_test.go` | 368 | Recovery: aiming at the last good AP, waiting for an address |
 | `wifi/nmconnections_test.go` | 278 | NetworkManager wrapper tests |
 | `daemon/replay_test.go` | 228 | Replays a real outage; fixture leak guard |
 | `daemon/recovery_edges_test.go` | 224 | Recovery: stale results, no-hardware gaps, live state |
 | `daemon/recovery_cycle_test.go` | 218 | Recovery cycle edge cases |
-| `wifi/nmconnections.go` | 237 | NetworkManager (nmcli) wrappers |
+| `wifi/nmconnections.go` | 324 | NetworkManager (nmcli) wrappers; reads NM's journal for no-secrets |
 | `envwriter/writer_test.go` | 202 | Env writer tests |
 | `network/ssid_test.go` | 334 | SSID and BSSID lookup, timeout, warning; roams as updates |
 | `daemon/run_loop_test.go` | 186 | Drives Run's recovery loop with a fake network |
@@ -371,13 +391,14 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | `envwriter/writer.go` | 94 | Atomic file writing |
 | `network/netlink_test.go` | 92 | Netlink helper tests |
 | `network/state.go` | 85 | Network state types |
+| `wifi/nosecrets_test.go` | 110 | Telling no-secrets failures from nmcli and NM's journal |
 | `wifi/connectionup_test.go` | 71 | nmcli wait and device-state tests |
 | `wifi/powersave.go` | 54 | WiFi power save control (iw) |
-| `main.go` | 53 | CLI entry point |
+| `main.go` | 58 | CLI entry point |
 | `wifi/powersave_test.go` | 42 | Power save tests |
 | `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
 
-Totals: **2283 lines of source, 4842 of tests** (Go only).
+Totals: **2777 lines of source, 5908 of tests** (Go only).
 
 ## License
 

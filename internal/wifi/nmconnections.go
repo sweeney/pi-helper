@@ -1,9 +1,13 @@
 package wifi
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -185,15 +189,98 @@ func NMConnectionUpAP(ctx context.Context, connName, bssid string) error {
 
 func connectionUp(ctx context.Context, connName, bssid string) error {
 	args := connectionUpArgs(connName, bssid, connectionUpWait(ctx, time.Now()))
-	out, err := exec.CommandContext(ctx, "nmcli", args...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, "nmcli", args...)
+	// nmcli's messages are translated; noSecretsFailure matches the English.
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		what := strconv.Quote(connName)
 		if bssid != "" {
 			what += " ap " + bssid
 		}
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && noSecretsFailure(exitErr.ExitCode(), string(out)) {
+			return fmt.Errorf("nmcli connection up %s: %w: %s: %w", what, err, bytes.TrimSpace(out), ErrNoSecrets)
+		}
 		return fmt.Errorf("nmcli connection up %s: %w: %s", what, err, out)
 	}
 	return nil
+}
+
+// ErrNoSecrets marks a "connection up" that failed because NetworkManager
+// wanted secrets it didn't get: on these Pis, a 4-way handshake that failed or
+// timed out (wpa_supplicant reports it as WRONG_KEY), not a wrong password.
+// The network was in range and answering, so a retry soon is worth making.
+var ErrNoSecrets = errors.New("NetworkManager wanted secrets (no-secrets)")
+
+// nmcliActivationFailed is nmcli's exit status for a failed activation, for
+// whatever reason: no network found, a DHCP timeout, or secrets.
+const nmcliActivationFailed = 4
+
+// noSecretsFailure reports whether nmcli's exit status and output show an
+// activation that failed for want of secrets. Exit status 4 alone covers any
+// failed activation, so the message has to say secrets too: nmcli's own
+// ("Passwords or encryption keys are required ...") or NetworkManager's
+// no-secrets reason ("Secrets were required, but not provided").
+func noSecretsFailure(exitCode int, out string) bool {
+	if exitCode != nmcliActivationFailed {
+		return false
+	}
+	return strings.Contains(out, "Passwords or encryption keys are required") ||
+		strings.Contains(out, "Secrets were required, but not provided")
+}
+
+// NMGaveUpNoSecrets reports whether NetworkManager has given up on the first
+// wireless interface with "no-secrets": the last activation since `since`
+// failed with that reason and none has started after it. NetworkManager
+// then blocks the connection's autoconnect, so nothing happens until
+// something activates it.
+//
+// The device's state can't tell: NetworkManager moves it from failed to
+// disconnected within a fraction of a second, with reason "none", which is
+// over before pi-helper sees the link drop. Its journal keeps the reason, so
+// this reads that.
+func NMGaveUpNoSecrets(ctx context.Context, since time.Time) (bool, error) {
+	ifaces, err := WirelessInterfaces()
+	if err != nil {
+		return false, err
+	}
+	if len(ifaces) == 0 {
+		return false, fmt.Errorf("no wireless interface")
+	}
+	out, err := exec.CommandContext(ctx, "journalctl", "--unit", "NetworkManager.service",
+		"--since", "@"+strconv.FormatInt(since.Unix(), 10),
+		"--output", "cat", "--no-pager", "--quiet").Output()
+	if err != nil {
+		return false, fmt.Errorf("journalctl: %w", err)
+	}
+	return gaveUpNoSecrets(string(out), ifaces[0]), nil
+}
+
+// nmStateChange matches NetworkManager's device state-change log line:
+// "device (wlan0): state change: need-auth -> failed (reason 'no-secrets', ...)".
+var nmStateChange = regexp.MustCompile(`device \(([^)]+)\): state change: (\S+) -> (\S+) \(reason '([^']*)'`)
+
+// gaveUpNoSecrets reads NetworkManager's log for iface: true if its last
+// failure was "no-secrets" and nothing but "disconnected" followed it. Any
+// other state after it (prepare, config, ...) means NetworkManager started
+// another activation, so it hasn't given up.
+func gaveUpNoSecrets(log, iface string) bool {
+	gaveUp := false
+	for _, line := range strings.Split(log, "\n") {
+		m := nmStateChange.FindStringSubmatch(line)
+		if m == nil || m[1] != iface {
+			continue
+		}
+		switch to, reason := m[3], m[4]; to {
+		case "failed":
+			gaveUp = reason == "no-secrets"
+		case "disconnected":
+		default:
+			gaveUp = false
+		}
+	}
+	return gaveUp
 }
 
 // connectionUpArgs builds nmcli's arguments. "id" makes sure a connection
