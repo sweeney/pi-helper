@@ -312,7 +312,7 @@ On a Pi with several saved networks, the connection carrying the SSID the daemon
 
 **Recovery aims at the last access point that worked.** pi-helper follows which access point (BSSID) the Pi is on. Once it has stayed on one for 2 minutes, that AP counts as known to work, and a brief stay on another (a roam that drops it within seconds, or an association whose handshake fails) doesn't replace it. Each attempt first brings the preferred connection up on that AP only (`nmcli connection up id <name> ap <bssid>`), then, if that fails, the usual way, letting NetworkManager pick any AP. Aiming applies to that one activation: the saved connection is not changed, so the Pi still roams normally afterwards. This is for Pis that can hear an AP which looks stronger but can't hold them. In the field, a Pi roamed off its working AP onto ones that failed the 4-way handshake (`reason=15`) or dropped it within 34 s (`reason=34`), and a plain `connection up` lets wpa_supplicant make the same choice again. Requires `iw` (for the BSSID); without it, recovery works as before.
 
-The known-good AP is held in memory only: it is lost when pi-helper restarts (the AP the Pi is on at start counts, timed from the start), and it is replaced only by another stay of 2 minutes. It is not dropped when aimed tries at it fail; each such attempt costs one share of the timeout before the plain try. Roams are seen at the monitor's poll interval (default 30s), since they fire no netlink event, so a stay is timed from the first poll that sees it, and one shorter than a poll may not be seen at all.
+The known-good AP is held in memory only: it is lost when pi-helper restarts (the AP the Pi is on at start counts, timed from the start), and it is replaced only by another stay of 2 minutes. It is not dropped when aimed tries at it fail; each such attempt costs one share of the timeout before the plain try. Roams are seen at the monitor's poll interval (default 30s), since pi-helper's netlink subscription (rtnetlink link, address and route events) doesn't see them, so a stay is timed from the first poll that sees it, and one shorter than a poll may not be seen at all.
 
 **An activation that is getting its address is not thrown away.** When `nmcli` gives up waiting, NetworkManager carries on activating, and starting the next candidate would replace that activation. So if NetworkManager is past association and getting an address (device states 70, 80 and 90: `ip-config`, `ip-check` and `secondaries`), the attempt waits for it, within `--wifi-recovery-timeout`, instead of moving on. Over a lossy link DHCP alone can take most of a minute: in the field, a Pi stayed associated for 45 s without getting an address, until NetworkManager gave up on the activation.
 
@@ -371,7 +371,7 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | File | Lines | Purpose |
 |------|-------|---------|
 | `daemon/daemon_test.go` | 1718 | Daemon + wifi recovery tests |
-| `daemon/daemon.go` | 1242 | Main daemon loop, wifi recovery |
+| `daemon/daemon.go` | 1244 | Main daemon loop, wifi recovery |
 | `network/monitor_test.go` | 845 | Monitor tests |
 | `network/monitor.go` | 621 | Network state monitoring |
 | `daemon/recovery_timing_test.go` | 434 | Recovery timing: no-secrets at once, minimum delay, short retry after a failed handshake |
@@ -398,7 +398,7 @@ The first version was written entirely by Claude (Opus 4.5) in a single session.
 | `wifi/powersave_test.go` | 42 | Power save tests |
 | `network/netlink_stub.go` | 38 | Stub for non-Linux (build tag) |
 
-Totals: **2777 lines of source, 5908 of tests** (Go only).
+Totals: **2779 lines of source, 5908 of tests** (Go only).
 
 ## License
 

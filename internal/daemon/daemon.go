@@ -596,9 +596,11 @@ func (d *Daemon) noteInitialState() {
 // AP becomes the one recovery aims at. It is held in memory only, and is
 // replaced only by another such stay.
 //
-// A roam fires no netlink event, so stays are seen at the monitor's poll
-// interval: a stay is timed from the first poll that sees it, and a stay
-// shorter than one poll may not be seen at all.
+// pi-helper's netlink subscription (rtnetlink link, address and route
+// events) doesn't see a roam; nl80211 reports one, but pi-helper doesn't
+// listen to it. So stays are seen at the monitor's poll interval: a stay is
+// timed from the first poll that sees it, and a stay shorter than one poll
+// may not be seen at all.
 func (d *Daemon) noteBSSID(st network.State) {
 	bssid := st.WifiBSSID
 	if st.WifiStatus != network.WifiStatusConnected {
