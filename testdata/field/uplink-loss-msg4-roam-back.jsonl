@@ -1,0 +1,51 @@
+{"t": 0.0, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='example.net' freq=2462 MHz)"}
+{"t": 0.061, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> associating"}
+{"t": 0.077, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> associating"}
+{"t": 0.236, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:01"}
+{"t": 0.243, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 0.3, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 0.304, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 1.165, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 1.169, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 completed [id=0 id_str=]"}
+{"t": 1.189, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 1.226, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 1.235, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 1.246, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 1.247, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1.248, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 1.248, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 1.249, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 2.173, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 3.185, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 4.194, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:01 [PTK=CCMP GTK=CCMP]"}
+{"t": 5.206, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=15"}
+{"t": 5.229, "src": "wpa_supplicant", "msg": "BSSID 02:00:00:00:00:01 ignore list count incremented to 2, ignoring for 10 seconds"}
+{"t": 5.243, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=CORE type=WORLD"}
+{"t": 5.286, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 5.294, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=USER type=COUNTRY alpha2=XX"}
+{"t": 5.303, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 5.304, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 5.308, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 5.309, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: completed -> disconnected"}
+{"t": 5.31, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: completed -> disconnected"}
+{"t": 5.347, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: disconnected -> scanning"}
+{"t": 5.35, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: disconnected -> scanning"}
+{"t": 5.476, "src": "wpa_supplicant", "msg": "wlan0: Trying to associate with 02:00:00:00:00:02 (SSID='example.net' freq=2437 MHz)"}
+{"t": 5.537, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: scanning -> associating"}
+{"t": 5.55, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: scanning -> associating"}
+{"t": 5.59, "src": "wpa_supplicant", "msg": "wlan0: Associated with 02:00:00:00:00:02"}
+{"t": 5.606, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0"}
+{"t": 5.615, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=XX"}
+{"t": 5.623, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: associating -> 4way_handshake"}
+{"t": 5.624, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: associating -> 4way_handshake"}
+{"t": 5.635, "src": "wpa_supplicant", "msg": "wlan0: WPA: Key negotiation completed with 02:00:00:00:00:02 [PTK=CCMP GTK=CCMP]"}
+{"t": 5.636, "src": "wpa_supplicant", "msg": "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:02 completed [id=0 id_str=]"}
+{"t": 5.639, "src": "wpa_supplicant", "msg": "bgscan simple: Failed to enable signal strength monitoring"}
+{"t": 5.665, "src": "NetworkManager", "msg": "<info>  device (wlan0): supplicant interface state: 4way_handshake -> completed"}
+{"t": 5.698, "src": "NetworkManager", "msg": "<info>  device (wlan0): ip:dhcp4: restarting"}
+{"t": 5.699, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): canceled DHCP transaction"}
+{"t": 5.7, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed no lease"}
+{"t": 5.701, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): activation: beginning transaction (timeout in 45 seconds)"}
+{"t": 5.702, "src": "NetworkManager", "msg": "<info>  device (p2p-dev-wlan0): supplicant management interface state: 4way_handshake -> completed"}
+{"t": 5.741, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1, acd pending"}
+{"t": 5.748, "src": "NetworkManager", "msg": "<info>  dhcp4 (wlan0): state changed new lease, address=192.0.2.1"}

@@ -238,6 +238,9 @@ pi-helper/
 │   ├── envwriter/           # Atomic file writing
 │   ├── network/             # Network monitoring (netlink + polling)
 │   └── wifi/                # WiFi power save + NetworkManager tuning
+├── deploy/                  # deploy.sh, field-test scripts and their tests
+├── tools/fieldlog/          # Field diagnostics: collector, summaries, scrubber
+├── testdata/field/          # Scrubbed real-world wifi journals (fixtures)
 ├── Makefile
 ├── setup.sh                 # Pi setup script
 ├── pi-helper.service        # Systemd unit file
@@ -247,10 +250,11 @@ pi-helper/
 ### Running Tests
 
 ```bash
-go test ./...           # Run all tests
-go test -v ./...        # Verbose output
+make test               # Everything: Go, the field tools and the deploy scripts
+go test ./...           # Go only
 go test -race ./...     # With race detector
-bash deploy/test-deploy.sh   # deploy.sh against a fake Pi (no network)
+python3 -m unittest discover -s tools/fieldlog    # Field tools
+for t in deploy/test-*.sh; do bash "$t"; done     # Deploy scripts, incl. deploy.sh, against stubs (no Pi needed)
 ```
 
 ### How It Works
@@ -355,6 +359,19 @@ journalctl -u pi-helper --no-pager | grep -E 'given up|wanted secrets'
 ```
 
 Note: this setting is applied at runtime, not persisted in firmware. It is re-applied every time pi-helper starts, so it survives reboots as long as pi-helper is enabled as a systemd service.
+
+## Field-Test Tools
+
+Tools used to diagnose wifi failures on deployed Pis. None of them is needed to run pi-helper.
+
+- **`tools/fieldlog/`**: collects wifi journals and link snapshots from Pis over SSH, and summarises them. The snapshots include the radio's retry-drop counter, TCP retransmits, and stall probes when pings answer but SSH doesn't. `scrub.py` turns a real journal into a fixture safe to commit. See [`tools/fieldlog/README.md`](tools/fieldlog/README.md) for requirements, usage and the scrub-then-review workflow. Raw data goes in the gitignored `field-data/`.
+- **`deploy/enable-persistent-journal.sh [--check] [--yes] user@host`**: makes the Pi's journal survive reboots, so the logs explaining an outage aren't lost when the Pi is power-cycled to end it.
+- **`deploy/wifi-pin-ap.sh [--check] [--yes] [--minutes N] user@host BSSID`** (and `--undo user@host`): temporarily locks a Pi to one AP for an A/B test, using an in-memory BSSID lock with a revert timer and a disconnect guard. Limits:
+  - Don't deploy pi-helper or modify the wifi profile while a lock is active. A plain `nmcli connection modify` writes the in-memory lock to disk.
+  - The guard ends a lock if the Pi drops off the AP. It can't detect an AP that keeps the Pi associated but unusable; the revert timer ends that case.
+- **`deploy/disable-bluetooth.sh [--check] [--yes] [--undo] user@host`**: turns Bluetooth off (stops and disables its services and soft-blocks the radio) without a reboot or a `config.txt` edit. On a Pi Zero W, Wi-Fi and Bluetooth share one radio.
+
+These deploy scripts need an interactive terminal for `sudo` on the Pi.
 
 ## Project Statistics
 
