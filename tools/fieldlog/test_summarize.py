@@ -111,6 +111,51 @@ class SummarizeTests(unittest.TestCase):
         self.assertIn("- radio retry-drops 5/min (80 over 15 min)", out)
 
 
+class CounterTests(unittest.TestCase):
+    A, B = "02:00:00:00:00:01", "02:00:00:00:00:02"
+
+    def test_roam_away_and_back_is_not_a_jump(self):
+        # The radio keeps a counter per AP: on A it reads 3000, on B it starts
+        # from 0, and back on A it carries on from 3000. Seen as one series
+        # that would be a fall and then a jump of ~3000.
+        pts = [("t0", self.A, 3000), ("t1", self.A, 3010), ("t2", self.B, 0), ("t3", self.B, 4),
+               ("t4", self.A, 3015), ("t5", self.A, 3020)]
+        self.assertEqual(summarize.counter_deltas(pts),
+                         [("t1", self.A, 10), ("t3", self.B, 4), ("t4", self.A, 5), ("t5", self.A, 5)])
+
+    def test_reset_on_same_ap_counts_since_reset(self):
+        pts = [("t0", self.A, 500), ("t1", self.A, 3), ("t2", self.A, 7)]
+        self.assertEqual(summarize.counter_deltas(pts), [("t1", self.A, 3), ("t2", self.A, 4)])
+
+    def test_missing_values_are_skipped(self):
+        pts = [("t0", self.A, 1), ("t1", self.A, None), ("t2", self.A, 5)]
+        self.assertEqual(summarize.counter_deltas(pts), [("t2", self.A, 4)])
+
+    def test_by_ap_rows(self):
+        def snap(secs, bssid, failed, packets):
+            return {"ts": ts(secs), "bssid": bssid, "station": {"tx_failed": failed, "tx_packets": packets}}
+        snaps = [snap(0, self.A, 100, 1000), snap(300, self.A, 150, 1100),      # A: 50/100
+                 snap(600, self.B, 0, 10), snap(660, self.B, 2, 60),            # B: baseline, then 2/50
+                 snap(720, self.A, 160, 1200), snap(900, self.A, 170, 1300)]    # back on A: 10/100, 10/100
+        rows = summarize.by_ap_rows(snaps, 10, {self.A: "Hall"})
+        self.assertEqual([(k, f, n) for k, f, n, _ in rows], [(rows[0][0], 50, 100), (rows[1][0], 22, 250)])
+        self.assertEqual(rows[0][3], ["Hall"])
+        self.assertCountEqual(rows[1][3], ["Hall", "00:02"])  # two polls each
+
+    def test_retry_drops_ignore_a_roam_back(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        day = os.path.join(d, "pi", "2026-01-01")
+        os.makedirs(day)
+        rows = [(0, self.A, 1000), (120, self.A, 1010), (240, self.B, 1), (360, self.A, 1012), (480, self.A, 1020)]
+        with open(os.path.join(day, "snapshots.jsonl"), "w") as f:
+            for secs, b, v in rows:
+                f.write(json.dumps({"ts": ts(secs), "ssh_ok": True, "bssid": b,
+                                    "wireless": {"retry": v, "level_dbm": -60}}) + "\n")
+        out = summarize.summarize_host(d, "pi", SINCE)
+        self.assertIn("- radio retry-drops 2/min (20 over 8 min)", out)  # not ~1000 from the jump back
+
+
 class FollowUpSummarizeTests(unittest.TestCase):
     def test_no_hardware_does_not_end_a_down_span(self):
         def ev(ts, old, new):
@@ -122,6 +167,13 @@ class FollowUpSummarizeTests(unittest.TestCase):
         ])
         self.assertEqual(spans, [("t1", "t3")])
         self.assertIsNone(down)
+
+    def test_bucket_must_divide_an_hour(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
+            summarize.main(["--dir", d, "--by-ap", "--bucket", "7"])
+        self.assertEqual(cm.exception.code, 2)
 
     def test_missing_dir_is_a_usage_error(self):
         with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):

@@ -14,7 +14,8 @@ Polls each Pi over SSH every --interval seconds and records, per host:
                    reachability/boot changes.
 
 Notable events are also printed to stdout, one line each, so a watcher can
-stream them.
+stream them. Each line starts with the local date and time, so a long-running
+log can't be misread across midnight.
 
 Nothing on the Pi is changed: the remote side runs only cat, nmcli read
 commands (scan list with --rescan no, so no scan is triggered), vcgencmd and
@@ -567,10 +568,19 @@ def poll(host, ctl_dir, emit, write=True):
     return snap, events
 
 
+# Printed lines carry the date: a log that runs for days must not be read
+# by clock time alone.
+STAMP = "%Y-%m-%d %H:%M:%S"
+
+
+def stamp():
+    return dt.datetime.now().strftime(STAMP)
+
+
 def format_event(ev):
     ts = ev.get("ts") or ""
     try:
-        ts = dt.datetime.fromisoformat(ts).astimezone().strftime("%H:%M:%S")
+        ts = dt.datetime.fromisoformat(ts).astimezone().strftime(STAMP)
     except ValueError:
         pass
     detail = {k: v for k, v in ev.items()
@@ -638,7 +648,7 @@ def main(argv=None):
 
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    emit(f"{dt.datetime.now():%H:%M:%S} fieldlog started hosts={','.join(h.name for h in hosts)} out={out}")
+    emit(f"{stamp()} fieldlog started hosts={','.join(h.name for h in hosts)} out={out}")
     while not stop.is_set():
         t0 = time.monotonic()
         threads = []
@@ -647,7 +657,7 @@ def main(argv=None):
                 try:
                     poll(h, ctl_dir, emit)
                 except Exception as e:  # keep the logger alive whatever one host does
-                    emit(f"{dt.datetime.now():%H:%M:%S} {h.name} fieldlog_error {type(e).__name__}: {e}")
+                    emit(f"{stamp()} {h.name} fieldlog_error {type(e).__name__}: {e}")
             t = threading.Thread(target=run, daemon=True)
             t.start()
             threads.append(t)

@@ -2,6 +2,7 @@
 with BSSIDs, SSID, host and date replaced by placeholders."""
 
 import contextlib
+import datetime as dt
 import io
 import json
 import os
@@ -186,6 +187,9 @@ class EventTests(unittest.TestCase):
         line = fieldlog.format_event(ev)
         self.assertIn("pi-a disconnected", line)
         self.assertIn("reason=34", line)
+        # The line starts with the full local date and time, not the clock alone.
+        when = dt.datetime.fromisoformat(ev["ts"]).astimezone()
+        self.assertTrue(line.startswith(when.strftime("%Y-%m-%d %H:%M:%S ")), line)
         self.assertNotIn("CTRL-EVENT", line)
 
 

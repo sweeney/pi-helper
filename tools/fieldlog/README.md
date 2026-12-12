@@ -7,7 +7,8 @@ your own machine and reach the Pis over SSH; nothing on a Pi is changed.
 |---|---|
 | `fieldlog.py` | The collector. Polls each Pi every `--interval` seconds (default 30) and appends `snapshots.jsonl` (reachability, link level, BSSID, scan list, counters, the radio's station counters from `iw station dump`, pi-helper env), `journal.jsonl` (every journal entry since the last poll) and `events.jsonl` (wifi events derived from them). Notable events are also printed, one line each. |
 | `radiolog.sh` | Runs a small logger on the Pi itself: one line every 2 s with the radio's counters (`tx failed`, packets, bytes, rates, signal), association, TCP retransmits, and a small and a full-size ping to the gateway. It keeps recording while SSH from outside can't get through, so a stall can be timed to the second. `start`, `stop`, `status`, `fetch` (resumes; analyse on the Pi if bulk copies keep stalling), `--check` takes one sample and changes nothing. It stops itself after `--hours` (default 24) or `--max-mb` (default 50); nothing survives a reboot. |
-| `summarize.py` | Markdown summary of the last `--minutes` (default 60) per host: disconnects by reason and BSSID, WRONG_KEY / no-secrets counts, pi-helper and watchdog actions, retry-drop rate, and wifi-down spans. |
+| `summarize.py` | Markdown summary of the last `--minutes` (default 60) per host: disconnects by reason and BSSID, WRONG_KEY / no-secrets counts, pi-helper and watchdog actions, retry-drop rate, and wifi-down spans. `--by-ap` adds a table of the frames each Pi gave up per `--bucket` minutes (default 10), with the AP(s) it was on; `--names` labels APs, as for `apcount.py`. |
+| `watch.py` | Prints a line when a host has had no successful poll for over `--stall-min` minutes (default 15), when that ends, and when its drop rate crosses into HIGH (`--high`, default 30/min) or back to LOW (`--low`, default 10/min). Silent otherwise, so a loop or monitor can turn each line into an alert; `--every S` repeats it. |
 | `apcount.py` | Per-AP handshake health (associations, reason 15/34 disconnects, lost msg 4s) for a time window, for before/after comparisons of an AP change. |
 | `scrub.py` | Turns a raw `journal.jsonl` into a fixture safe for this public repo (see below). |
 
@@ -32,8 +33,20 @@ python3 tools/fieldlog/fieldlog.py --once pi-a pi-b=pi@192.0.2.10
 
 # Summarise the last two hours; compare APs over a window:
 python3 tools/fieldlog/summarize.py --minutes 120
+python3 tools/fieldlog/summarize.py --minutes 120 --by-ap --names field-data/names.json
+
+# Alert on long stalls and drop-rate changes, checking every minute:
+python3 tools/fieldlog/watch.py --every 60 pi-a pi-b
 python3 tools/fieldlog/apcount.py --from 2026-01-01T08:00 --to 2026-01-01T10:00 --names field-data/names.json
 ```
+
+Lines printed by `fieldlog.py` and `watch.py` start with the local date and
+time, so a log that runs past midnight can't be misread.
+
+The radio keeps a separate set of counters for each AP it has joined, so after
+a roam away and back a counter picks up where that AP left off. The tools
+difference counters per BSSID; reading one as a single series would turn
+every roam back into thousands of "lost" frames.
 
 A host is `NAME` or `NAME=SSH_TARGET`. `NAME` becomes a directory, so it is
 limited to letters, digits, `.`, `_` and `-`. A `user@` in the target is used
