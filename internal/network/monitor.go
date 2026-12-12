@@ -2,9 +2,12 @@ package network
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +21,27 @@ type HostnameFunc func() (string, error)
 // has been set (e.g. before DHCP or systemd-hostnamed has run).
 const hostnameNone = "(none)"
 
+// CommandRunner runs an external command and returns its standard output.
+// It must give up when ctx is done.
+type CommandRunner func(ctx context.Context, name string, args ...string) ([]byte, error)
+
+func execRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	// CommandContext kills only the direct child; if a grandchild holds
+	// stdout open, Output would wait for it. WaitDelay keeps the bound.
+	cmd.WaitDelay = time.Second
+	return cmd.Output()
+}
+
+// ssidLookupTimeout bounds each SSID lookup. The lookup runs inside every
+// poll, so a tool that hangs would hold up every state update.
+//
+// wpa_cli is deliberately not used: under the shipped unit's PrivateTmp=true
+// it waits for its reply on a socket under /tmp, wpa_supplicant sends the
+// reply to the host's /tmp, and wpa_cli gives up only after its own 10 s
+// timeout. That made every poll on a wifi host take 10 s.
+const ssidLookupTimeout = 2 * time.Second
+
 // Monitor watches network state and notifies subscribers of changes.
 type Monitor struct {
 	provider     NetlinkProvider
@@ -25,6 +49,17 @@ type Monitor struct {
 	verbose      bool
 	logger       *log.Logger
 	hostname     HostnameFunc
+	runCmd       CommandRunner
+	ssidTimeout  time.Duration
+
+	// runCtx is the context Start was given; SSID lookups derive from it so
+	// shutdown doesn't wait on them.
+	runCtx context.Context
+
+	// ssidWarned makes a failing SSID lookup visible once in the normal log
+	// rather than on every poll (or never, without --verbose). Atomic for the
+	// same reason as hostnameWarned.
+	ssidWarned atomic.Bool
 
 	// hostnameWarned ensures a failing hostname lookup is logged once rather
 	// than on every poll. queryState runs from both the netlink and poll
@@ -70,6 +105,14 @@ func WithHostnameFunc(f HostnameFunc) MonitorOption {
 	}
 }
 
+// WithCommandRunner sets how external commands (the SSID lookups) are run
+// (for testing).
+func WithCommandRunner(r CommandRunner) MonitorOption {
+	return func(m *Monitor) {
+		m.runCmd = r
+	}
+}
+
 // WithLogger sets a custom logger.
 func WithLogger(l *log.Logger) MonitorOption {
 	return func(m *Monitor) {
@@ -86,6 +129,8 @@ func NewMonitor(opts ...MonitorOption) *Monitor {
 		done:         make(chan struct{}),
 		logger:       log.New(os.Stderr, "[network] ", log.LstdFlags),
 		hostname:     os.Hostname,
+		runCmd:       execRunner,
+		ssidTimeout:  ssidLookupTimeout,
 	}
 
 	for _, opt := range opts {
@@ -97,6 +142,8 @@ func NewMonitor(opts ...MonitorOption) *Monitor {
 
 // Start begins monitoring network state.
 func (m *Monitor) Start(ctx context.Context) error {
+	m.runCtx = ctx
+
 	// Do initial state poll
 	m.poll()
 
@@ -219,16 +266,26 @@ func (m *Monitor) poll() {
 	changed := !m.state.Equal(newState)
 	oldState := m.state
 	if changed {
+		// m.state is updated before subscribers are told, so State() is
+		// never older than an update queued for them. The daemon relies on
+		// this to drop stale updates (see Daemon.onStateUpdate).
 		m.state = newState
 	}
 	subscribers := m.subscribers
 	m.mu.Unlock()
 
 	if changed {
-		m.logger.Printf("state changed: %s/%s → %s/%s (wifi: %s → %s, ip: %s → %s)",
+		// A roam changes only the access point: say so, or the line
+		// would read as a change to nothing.
+		var link string
+		if oldState.WifiSSID != newState.WifiSSID || oldState.WifiBSSID != newState.WifiBSSID {
+			link = fmt.Sprintf(", ssid: %s → %s, bssid: %s → %s",
+				oldState.WifiSSID, newState.WifiSSID, oldState.WifiBSSID, newState.WifiBSSID)
+		}
+		m.logger.Printf("state changed: %s/%s → %s/%s (wifi: %s → %s, ip: %s → %s%s)",
 			oldState.Status, oldState.Type, newState.Status, newState.Type,
 			oldState.WifiStatus, newState.WifiStatus,
-			oldState.IP, newState.IP)
+			oldState.IP, newState.IP, link)
 	}
 
 	if changed {
@@ -333,13 +390,15 @@ func (m *Monitor) queryState() State {
 	if isWifiInterface(primaryLink.Name) {
 		state.Type = TypeWifi
 		state.WifiStatus = WifiStatusConnected
-		state.WifiSSID = m.getWifiSSID(primaryLink.Name)
+		state.WifiSSID, state.WifiBSSID = m.getWifiLink(primaryLink.Name)
 	} else if isEthernetInterface(primaryLink.Name) {
 		state.Type = TypeEthernet
 	}
 
-	// If primary is ethernet but wifi exists, check wifi status separately
-	if state.Type == TypeEthernet && hasWifi {
+	// If the primary link isn't wifi (ethernet, a USB gadget, a modem, a VPN
+	// holding the default route...) but wifi exists, check wifi separately;
+	// otherwise a working wifi link would read as disconnected.
+	if state.Type != TypeWifi && hasWifi {
 		for _, link := range links {
 			if isWifiInterface(link.Name) {
 				if link.Up && link.Running {
@@ -347,7 +406,7 @@ func (m *Monitor) queryState() State {
 					wifiAddrs, err := m.provider.Addrs(link.Index)
 					if err == nil && len(wifiAddrs) > 0 {
 						state.WifiStatus = WifiStatusConnected
-						state.WifiSSID = m.getWifiSSID(link.Name)
+						state.WifiSSID, state.WifiBSSID = m.getWifiLink(link.Name)
 					} else {
 						state.WifiStatus = WifiStatusDisconnected
 					}
@@ -430,45 +489,133 @@ func (m *Monitor) detectWifiHardware() bool {
 	return false
 }
 
-// getWifiSSID attempts to get the current wifi SSID.
-func (m *Monitor) getWifiSSID(ifname string) string {
-	// Try wpa_cli first (most reliable on Raspberry Pi)
-	if ssid := m.getSSIDFromWpaCli(ifname); ssid != "" {
-		return ssid
+// getWifiLink attempts to get the current wifi SSID, and the BSSID (the
+// access point's MAC) when the tool reports it.
+//
+// iw (nl80211) comes first: it is already a documented dependency, and like
+// iwgetid it asks the kernel directly, so it can't hang the way wpa_cli does
+// (see ssidLookupTimeout). It also gives the BSSID. iwgetid (wireless-tools)
+// is the fallback, SSID only. Each lookup is bounded, so a wedged tool costs
+// at most ssidTimeout per poll.
+func (m *Monitor) getWifiLink(ifname string) (ssid, bssid string) {
+	var errs []string
+	for _, l := range []struct {
+		name  string
+		args  []string
+		parse func(string) (string, string)
+	}{
+		{"iw", []string{"dev", ifname, "link"}, parseIwLink},
+		{"iwgetid", []string{"-r", ifname}, func(out string) (string, string) { return parseIwgetidSSID(out), "" }},
+	} {
+		output, err := m.lookup(l.name, l.args...)
+		if err == nil {
+			if ssid, bssid := l.parse(output); ssid != "" {
+				m.ssidWarned.Store(false)
+				return ssid, bssid
+			}
+			err = errors.New("no SSID in output")
+		}
+		errs = append(errs, fmt.Sprintf("%s: %v", l.name, err))
 	}
-	// Fall back to iwgetid if available
-	if ssid := m.getSSIDFromIwgetid(ifname); ssid != "" {
-		return ssid
+	if m.runCtx != nil && m.runCtx.Err() != nil {
+		return "", "" // shutting down: the lookups were cancelled, not broken
 	}
-	return ""
+	if !m.ssidWarned.Swap(true) {
+		m.logger.Printf("can't read the wifi SSID (%s); NETWORK_WIFI_SSID will be empty", strings.Join(errs, "; "))
+	}
+	return "", ""
 }
 
-// getSSIDFromWpaCli gets the SSID using wpa_cli.
-func (m *Monitor) getSSIDFromWpaCli(ifname string) string {
-	cmd := exec.Command("wpa_cli", "-i", ifname, "status")
-	output, err := cmd.Output()
+// lookup runs one SSID lookup command under the timeout.
+func (m *Monitor) lookup(name string, args ...string) (string, error) {
+	run := m.runCmd
+	if run == nil {
+		run = execRunner
+	}
+	timeout := m.ssidTimeout
+	if timeout <= 0 {
+		timeout = ssidLookupTimeout
+	}
+	parent := m.runCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	output, err := run(ctx, name, args...)
 	if err != nil {
-		return ""
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("timed out after %v", timeout)
+		}
+		return "", err
 	}
-	return parseWpaCliSSID(string(output))
+	return string(output), nil
 }
 
-// parseWpaCliSSID extracts the SSID from wpa_cli status output.
-func parseWpaCliSSID(output string) string {
+// parseIwLink extracts the SSID and the BSSID from `iw dev <if> link`, whose
+// first line is "Connected to <bssid> (on <if>)" when associated, and which
+// reads "Not connected." when not. The BSSID is returned lower case, as
+// NetworkManager and wpa_supplicant print it.
+//
+// iw prints the SSID escaped (print_ssid_escaped in iw's util.c): in the C
+// locale every byte that isn't printable ASCII, every backslash, and a space
+// at either end becomes \xNN. Since a backslash is always escaped itself,
+// this is reversed exactly, giving the raw bytes iwgetid and NetworkManager
+// report, which rememberWifiSSID's preferred-network match depends on.
+func parseIwLink(output string) (ssid, bssid string) {
 	for _, line := range strings.Split(output, "\n") {
-		if strings.HasPrefix(line, "ssid=") {
-			return strings.TrimPrefix(line, "ssid=")
+		line = strings.TrimLeft(line, " \t")
+		if rest, ok := strings.CutPrefix(line, "Connected to "); ok {
+			if f := strings.Fields(rest); len(f) > 0 && isMAC(f[0]) {
+				bssid = strings.ToLower(f[0])
+			}
+		}
+		if s, ok := strings.CutPrefix(line, "SSID: "); ok {
+			ssid = unescapeIwSSID(strings.TrimRight(s, "\r"))
 		}
 	}
-	return ""
+	if ssid == "" {
+		bssid = ""
+	}
+	return ssid, bssid
 }
 
-// getSSIDFromIwgetid gets the SSID using iwgetid.
-func (m *Monitor) getSSIDFromIwgetid(ifname string) string {
-	cmd := exec.Command("iwgetid", "-r", ifname)
-	output, err := cmd.Output()
-	if err != nil {
-		return ""
+// isMAC reports whether s is a MAC address: six colon-separated hex pairs.
+func isMAC(s string) bool {
+	parts := strings.Split(s, ":")
+	if len(parts) != 6 {
+		return false
 	}
-	return strings.TrimSpace(string(output))
+	for _, p := range parts {
+		if len(p) != 2 || strings.Trim(p, "0123456789abcdefABCDEF") != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// unescapeIwSSID turns iw's \xNN escapes back into bytes; anything else is
+// literal.
+func unescapeIwSSID(s string) string {
+	if !strings.Contains(s, `\x`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+3 < len(s) && s[i+1] == 'x' {
+			if v, err := strconv.ParseUint(s[i+2:i+4], 16, 8); err == nil {
+				b.WriteByte(byte(v))
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+// parseIwgetidSSID takes `iwgetid -r` output: the raw SSID and a newline.
+// Only the newline is removed; a space at either end is part of the SSID.
+func parseIwgetidSSID(output string) string {
+	return strings.TrimRight(output, "\r\n")
 }

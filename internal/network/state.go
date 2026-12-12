@@ -17,9 +17,9 @@ const (
 
 // Wifi status constants.
 const (
-	WifiStatusConnected   = "connected"
+	WifiStatusConnected    = "connected"
 	WifiStatusDisconnected = "disconnected"
-	WifiStatusNoHardware  = "no-hardware"
+	WifiStatusNoHardware   = "no-hardware"
 )
 
 // State represents the current network state.
@@ -30,6 +30,7 @@ type State struct {
 	Gateway    string
 	WifiStatus string // "connected", "disconnected", "no-hardware"
 	WifiSSID   string
+	WifiBSSID  string // the access point's MAC, when known (iw reports it)
 	Host       string // system hostname
 }
 
@@ -66,6 +67,7 @@ func (s State) ToEnvVars() map[string]string {
 		"NETWORK_GATEWAY":     s.Gateway,
 		"NETWORK_WIFI_STATUS": s.WifiStatus,
 		"NETWORK_WIFI_SSID":   s.WifiSSID,
+		"NETWORK_WIFI_BSSID":  s.WifiBSSID,
 		"NETWORK_HOST":        s.Host,
 	}
 }
@@ -78,5 +80,6 @@ func (s State) Equal(other State) bool {
 		s.Gateway == other.Gateway &&
 		s.WifiStatus == other.WifiStatus &&
 		s.WifiSSID == other.WifiSSID &&
+		s.WifiBSSID == other.WifiBSSID &&
 		s.Host == other.Host
 }

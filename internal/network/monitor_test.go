@@ -448,63 +448,7 @@ func TestMonitor_State_AllFieldsPopulated(t *testing.T) {
 	if state.WifiStatus == "" {
 		t.Error("State().WifiStatus is empty")
 	}
-	// Note: WifiSSID may be empty if wpa_cli/iwgetid not available, but should be tested separately
-}
-
-func TestParseWpaCliOutput(t *testing.T) {
-	tests := []struct {
-		name   string
-		output string
-		want   string
-	}{
-		{
-			name: "typical output",
-			output: `bssid=aa:bb:cc:dd:ee:ff
-freq=2437
-ssid=MyNetwork
-id=0
-mode=station
-pairwise_cipher=CCMP
-group_cipher=CCMP
-key_mgmt=WPA2-PSK
-wpa_state=COMPLETED
-ip_address=192.168.1.100
-`,
-			want: "MyNetwork",
-		},
-		{
-			name: "ssid with spaces",
-			output: `bssid=aa:bb:cc:dd:ee:ff
-ssid=My Home Network
-wpa_state=COMPLETED
-`,
-			want: "My Home Network",
-		},
-		{
-			name:   "no ssid line",
-			output: "bssid=aa:bb:cc:dd:ee:ff\nwpa_state=COMPLETED\n",
-			want:   "",
-		},
-		{
-			name:   "empty output",
-			output: "",
-			want:   "",
-		},
-		{
-			name:   "ssid= with empty value",
-			output: "ssid=\nwpa_state=COMPLETED\n",
-			want:   "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := parseWpaCliSSID(tt.output)
-			if got != tt.want {
-				t.Errorf("parseWpaCliSSID() = %q, want %q", got, tt.want)
-			}
-		})
-	}
+	// Note: WifiSSID may be empty if iw/iwgetid are not available; see ssid_test.go
 }
 
 func TestMonitor_State_EthernetWithWifiAvailable(t *testing.T) {
@@ -865,5 +809,37 @@ func TestQueryState_RealInterfaceStillFoundWithoutDefaultRoute(t *testing.T) {
 	}
 	if state.Type != TypeEthernet {
 		t.Errorf("Type = %q, want %q", state.Type, TypeEthernet)
+	}
+}
+
+func TestMonitor_State_WifiCheckedWhenPrimaryIsNeitherWifiNorEthernet(t *testing.T) {
+	// A USB gadget, modem or VPN can hold the default route while wifi is
+	// up; wifi must still read as connected.
+	for _, primary := range []string{"usb0", "wwan0", "ppp0", "enx001122334455"} {
+		t.Run(primary, func(t *testing.T) {
+			mock := NewMockNetlinkProvider()
+			mock.links = []LinkInfo{
+				{Name: "lo", Index: 1, Up: true, Running: true},
+				{Name: primary, Index: 2, Up: true, Running: true},
+				{Name: "wlan0", Index: 3, Up: true, Running: true},
+			}
+			mock.addrs = map[int][]AddrInfo{
+				2: {{LinkIndex: 2, IP: net.ParseIP("192.0.2.50"), Mask: net.CIDRMask(24, 32)}},
+				3: {{LinkIndex: 3, IP: net.ParseIP("192.0.2.51"), Mask: net.CIDRMask(24, 32)}},
+			}
+			mock.routes = []RouteInfo{{LinkIndex: 2, Dst: nil, Gateway: net.ParseIP("192.0.2.1")}}
+
+			m := NewMonitor(WithNetlinkProvider(mock), WithPollInterval(time.Hour))
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if err := m.Start(ctx); err != nil {
+				t.Fatalf("Start() error = %v", err)
+			}
+			defer m.Stop()
+
+			if got := m.State().WifiStatus; got != WifiStatusConnected {
+				t.Errorf("WifiStatus = %q with %s primary, want %q", got, primary, WifiStatusConnected)
+			}
+		})
 	}
 }

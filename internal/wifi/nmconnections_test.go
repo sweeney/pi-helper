@@ -1,6 +1,7 @@
 package wifi
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"testing"
@@ -145,7 +146,7 @@ func TestParseAutoconnectRetries_NonNumeric(t *testing.T) {
 
 func TestNMWifiConnections_NoNmcli(t *testing.T) {
 	// If nmcli isn't available (e.g., macOS CI), should return nil, nil
-	conns, err := NMWifiConnections()
+	conns, err := NMWifiConnections(context.Background())
 	if err != nil {
 		t.Fatalf("expected nil error when nmcli not found, got: %v", err)
 	}
